@@ -38,10 +38,14 @@ Total 929 MB. Input: mono audio at any sample rate (16 kHz preferred). Output: m
 
 ## Demo conversation
 
-A one-minute recorded conversation with the model. It is in stereo: the user is on the left
-channel and the model on the right.
+A one-minute recorded conversation with the model, with captions.
 
 <!-- demo:start -->
+<video controls preload="metadata" width="100%" src="https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/samples/demo_conversation.mp4"></video>
+
+The same recording as audio only, in stereo with the user on the left channel and the
+model on the right:
+
 <audio controls preload="none" src="https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/samples/demo_conversation.wav"></audio> [▶ Play](https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/samples/demo_conversation.wav)
 <!-- demo:end -->
 

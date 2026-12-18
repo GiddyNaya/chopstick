@@ -92,13 +92,21 @@ def main() -> None:
         md.append("")
     readme = fill(card.read_text(), START, END, md[1:])
 
-    # ---- README demo player (same address style as the voice clips)
-    demo = base.removesuffix("voices/") + "demo_conversation.wav"
+    # ---- model card demo players (same address style as the voice clips)
+    samples = base.removesuffix("voices/")
+    video, audio = samples + "demo_conversation.mp4", samples + "demo_conversation.wav"
     readme = fill(
         readme,
         DEMO_START,
         DEMO_END,
-        [f'<audio controls preload="none" src="{demo}"></audio> [▶ Play]({demo})'],
+        [
+            f'<video controls preload="metadata" width="100%" src="{video}"></video>',
+            "",
+            "The same recording as audio only, in stereo with the user on the left channel and the",
+            "model on the right:",
+            "",
+            f'<audio controls preload="none" src="{audio}"></audio> [▶ Play]({audio})',
+        ],
     )
     card.write_text(readme)
 
