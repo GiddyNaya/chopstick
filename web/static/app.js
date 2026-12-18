@@ -32,6 +32,7 @@ let micOn = false;
 let replying = false; // between the end of your turn and the end of the reply
 let hearing = false;
 let reply = null; // the model's bubble in progress
+let endedBy = ""; // why the server closed the conversation, if it said
 
 // The model's bubble shows typing dots for this long before its text appears.
 const TYPING_MS = 1500;
@@ -138,7 +139,7 @@ function connect() {
     el.mic.setAttribute("aria-pressed", "false");
     el.status.dataset.state = "error";
     el.status.textContent = LABELS.error;
-    el.hint.textContent = "Connection lost. Reload the page to reconnect.";
+    el.hint.textContent = endedBy || "Connection lost. Reload the page to reconnect.";
   };
 }
 
@@ -149,6 +150,11 @@ function onEvent(event) {
       listVoices(event.voices || []);
       setEnabled(true);
       el.hint.textContent = "Click the microphone and start talking.";
+      if (event.notice) el.hint.textContent += " " + event.notice;
+      break;
+    case "closed":
+      // The server ended the conversation (demo slots full, or a time limit).
+      endedBy = event.text;
       break;
     case "speech_start":
       hearing = true;
