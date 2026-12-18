@@ -3,7 +3,7 @@ language: en
 pipeline_tag: audio-to-audio
 license: other
 license_name: mixed-see-notice
-license_link: NOTICE
+license_link: https://huggingface.co/giddynaya/Chopstick-v1/blob/main/NOTICE
 tags:
   - speech-to-speech
   - voice-assistant
