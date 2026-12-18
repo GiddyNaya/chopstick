@@ -4,7 +4,11 @@ An ultralight, real-time speech-to-speech model: spoken English in, spoken Engli
 reasoning step in between. It is built to run on-device on consumer hardware such as mobile
 phones, so every part is quantized and streams.
 
-![Chopstick v1: ultralight, real-time voice AI that runs on-device](assets/social-preview.png)
+
+
+https://github.com/user-attachments/assets/1a47de0a-fbda-4abf-b93d-5858d47607f0
+
+
 
 **Weights, demo audio and voice samples:**
 [huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1).
@@ -76,6 +80,7 @@ model = Chopstick.from_pretrained(
 ```
 
 `from_pretrained` also takes a local folder or another Hugging Face repo id.
+
 
 ## Web demo
 
