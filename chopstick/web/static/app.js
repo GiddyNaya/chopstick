@@ -148,6 +148,7 @@ function onEvent(event) {
     case "ready":
       outputRate = event.output_sample_rate;
       listVoices(event.voices || []);
+      $("voices-link").hidden = !event.voices_page; // sample clips exist only in a source checkout
       setEnabled(true);
       el.hint.textContent = "Click the microphone and start talking.";
       if (event.notice) el.hint.textContent += " " + event.notice;

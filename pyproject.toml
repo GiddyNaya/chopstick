@@ -26,5 +26,11 @@ mic = ["sounddevice"]
 Repository = "https://github.com/GiddyNaya/chopstick"
 Model = "https://huggingface.co/giddynaya/Chopstick-v1"
 
+[project.scripts]
+chopstick-web = "chopstick.web.server:main"
+
 [tool.setuptools]
-packages = ["chopstick"]
+packages = ["chopstick", "chopstick.web"]
+
+[tool.setuptools.package-data]
+"chopstick.web" = ["static/*"]

@@ -10,8 +10,25 @@ https://github.com/user-attachments/assets/1a47de0a-fbda-4abf-b93d-5858d47607f0
 
 
 
-**Weights, demo audio and voice samples:**
-[huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1).
+## Try it
+
+```bash
+pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
+```
+
+```bash
+chopstick-web
+```
+
+Open http://127.0.0.1:8000, click the microphone and talk. It answers when you pause, and you can
+talk over it to interrupt. Everything runs on your own machine; the first start downloads the
+weights (929 MB) from
+[huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1), where you
+can also hear all 42 voices.
+
+Python 3.10 or later (developed and tested on 3.12).
+
+## How it works
 
 Chopstick is a cascade packaged as one model, not a single neural network. Three quantized
 networks run as one streaming pipeline:
@@ -23,16 +40,9 @@ networks run as one streaming pipeline:
 | Reasoning | Llama 3.2 1B Instruct, Q4_K_M | 808 MB |
 | Text → speech | Gradium Phonon 31m, q8, with 42 English voices | 75 MB |
 
-## Install
+## Use from Python
 
-```bash
-pip install git+https://github.com/GiddyNaya/chopstick
-```
-
-Python 3.10 or later (developed and tested on 3.12). The weights (929 MB) download from Hugging
-Face the first time the model loads.
-
-## Use
+Without the browser demo, `pip install git+https://github.com/GiddyNaya/chopstick` is enough.
 
 ```python
 from chopstick import Chopstick, read_wav, write_wav
@@ -82,21 +92,6 @@ model = Chopstick.from_pretrained(
 `from_pretrained` also takes a local folder or another Hugging Face repo id.
 
 
-## Web demo
-
-Talk to the model from your browser. The model runs on your own machine; the page sends your
-microphone audio to it over a WebSocket and plays the spoken reply as it arrives.
-
-```bash
-pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
-```
-
-```bash
-python web/server.py
-```
-
-Then open http://127.0.0.1:8000.
-
 ## Phones
 
 The pipeline is ported to both platforms, on top of each network's native mobile runtime. Each
@@ -133,13 +128,14 @@ not been benchmarked on a phone.
 
 ```
 chopstick/           the Python package: loading, generate(), stream(), turn detection
+chopstick/web/       the browser demo (`chopstick-web`)
+space/               Dockerfile for hosting the demo as a Hugging Face Space
 config.json          pipeline and turn-detection settings (also published with the weights)
-web/                 browser demo
 ios/                 Swift port
 android/             Kotlin port
 examples/            generate.py, live_mic.py
 tests/               test_logic.py (no models), scenarios.py (end to end, real audio)
-scripts/             build_model.py, make_voice_samples.py, publish_to_hf.py, set_repo_names.py
+scripts/             fetch weights, make samples and the demo video, publish to Hugging Face
 huggingface/         README.md: the model card shown on Hugging Face
 handler.py           Hugging Face Inference Endpoints handler
 ```

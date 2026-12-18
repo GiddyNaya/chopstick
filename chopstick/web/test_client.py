@@ -3,9 +3,9 @@
 Streams a WAV file to /ws at real-time pace, the way the page streams the
 microphone, and prints what comes back. The server must be running.
 
-    python web/test_client.py samples/question.wav        one conversation
-    python web/test_client.py samples/question.wav 8      eight, all finishing speaking together
-    python web/test_client.py samples/question.wav 8 0.5  eight, starting half a second apart
+    python -m chopstick.web.test_client samples/question.wav        one conversation
+    python -m chopstick.web.test_client samples/question.wav 8      eight, all finishing speaking together
+    python -m chopstick.web.test_client samples/question.wav 8 0.5  eight, starting half a second apart
 """
 
 from __future__ import annotations
@@ -18,9 +18,7 @@ from pathlib import Path
 import numpy as np
 import websockets
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-
-from chopstick import read_wav  # noqa: E402
+from .. import read_wav
 
 URL = "ws://127.0.0.1:8000/ws"
 RATE = 16_000

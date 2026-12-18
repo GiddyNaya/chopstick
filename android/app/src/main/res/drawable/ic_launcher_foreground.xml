@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Two chopsticks over five waveform bars. Everything stays inside the 66dp safe zone. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:strokeColor="#4fb89d" android:strokeWidth="5" android:strokeLineCap="round"
+        android:pathData="M34,48 L34,60 M44,40 L44,68 M54,33 L54,75 M64,42 L64,66 M74,49 L74,59" />
+    <path android:strokeColor="#f1efe8" android:strokeWidth="3.6" android:strokeLineCap="round"
+        android:pathData="M36,80 L64,28 M47,81 L78,32" />
+</vector>

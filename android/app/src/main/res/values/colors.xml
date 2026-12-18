@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The web demo's palette. -->
+    <color name="bg">#131312</color>
+    <color name="panel">#1e1e1c</color>
+    <color name="panel_high">#2a2a27</color>
+    <color name="text">#f1efe8</color>
+    <color name="muted">#9a988f</color>
+    <color name="accent">#4fb89d</color>
+    <color name="danger">#d9705f</color>
+</resources>

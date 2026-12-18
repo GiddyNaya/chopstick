@@ -1,7 +1,8 @@
 """Chopstick v1 web demo: talk to the model from a browser.
 
-    pip install -r web/requirements.txt
-    python web/server.py            # then open http://127.0.0.1:8000
+    pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
+    chopstick-web                   # or: python -m chopstick.web
+    # then open http://127.0.0.1:8000
 
 The browser streams microphone audio to /ws and plays what comes back.
 
@@ -34,7 +35,6 @@ import asyncio
 import json
 import os
 import queue
-import sys
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -45,11 +45,10 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-REPO = Path(__file__).resolve().parent.parent
-STATIC = Path(__file__).resolve().parent / "static"
-sys.path.insert(0, str(REPO))
+from .. import Chopstick, Event
 
-from chopstick import Event, Chopstick  # noqa: E402
+REPO = Path(__file__).resolve().parent.parent.parent  # the source checkout, when run from one
+STATIC = Path(__file__).resolve().parent / "static"
 
 INPUT_RATE = 16_000
 HOST = os.environ.get("CHOPSTICK_HOST", "127.0.0.1")
@@ -128,6 +127,7 @@ async def conversation(ws: WebSocket) -> None:
                 "output_sample_rate": model.output_sample_rate,
                 "voices": model.voice_info(),
                 "notice": NOTICE,
+                "voices_page": VOICE_SAMPLES.is_dir(),
             }
         )
         started = loop.time()
@@ -179,5 +179,10 @@ async def conversation(ws: WebSocket) -> None:
         print(f"conversation closed ({state['sessions']} active)", flush=True)
 
 
-if __name__ == "__main__":
+def main() -> None:
+    print(f"Chopstick v1 web demo: http://{'127.0.0.1' if HOST == '0.0.0.0' else HOST}:{PORT}", flush=True)
     uvicorn.run(app, host=HOST, port=PORT, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()
