@@ -92,23 +92,16 @@ def main() -> None:
         md.append("")
     readme = fill(card.read_text(), START, END, md[1:])
 
-    # ---- model card demo players (same address style as the voice clips)
+    # ---- model card demo video (same address style as the voice clips)
     samples = base.removesuffix("voices/")
-    video, audio = samples + "demo_conversation.mp4", samples + "demo_conversation.wav"
+    video = samples + "demo_conversation.mp4"
     # The title card, shown before the video loads. It lives in the code repository.
     poster = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/assets/demo-video-cover.png"
     readme = fill(
         readme,
         DEMO_START,
         DEMO_END,
-        [
-            f'<video controls preload="metadata" width="100%" poster="{poster}" src="{video}"></video>',
-            "",
-            "The same recording as audio only, in stereo with the user on the left channel and the",
-            "model on the right:",
-            "",
-            f'<audio controls preload="none" src="{audio}"></audio> [▶ Play]({audio})',
-        ],
+        [f'<video controls preload="metadata" width="100%" poster="{poster}" src="{video}"></video>'],
     )
     card.write_text(readme)
 
