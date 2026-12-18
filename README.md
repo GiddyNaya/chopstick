@@ -1,0 +1,166 @@
+# Chopstick v1
+
+An ultralight, real-time speech-to-speech model: spoken English in, spoken English out, with a
+reasoning step in between. It is built to run on-device on consumer hardware such as mobile
+phones, so every part is quantized and streams.
+
+**Weights, demo audio and voice samples:**
+[huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1).
+This repository is the code.
+
+Chopstick is a cascade packaged as one model, not a single neural network. Three quantized
+networks run as one streaming pipeline behind one interface:
+
+| Stage | Network | Size |
+|---|---|---|
+| Speech → text, voice activity | Moonshine Tiny (streaming), 8-bit | 45 MB |
+| Turn detection | adaptive, rule-based, on Moonshine's output | no weights |
+| Reasoning | Llama 3.2 1B Instruct, Q4_K_M | 808 MB |
+| Text → speech | Gradium Phonon 31m, q8, with 42 English voices | 75 MB |
+
+## Install
+
+```bash
+pip install git+https://github.com/GiddyNaya/chopstick
+```
+
+Python 3.10 or later (developed and tested on 3.12). The weights (929 MB) download from Hugging
+Face the first time the model loads.
+
+## Use
+
+```python
+from chopstick import Chopstick, read_wav, write_wav
+
+model = Chopstick.from_pretrained()
+
+# One utterance in, one spoken reply out.
+audio, sample_rate = read_wav("question.wav")
+out = model.generate(audio, sample_rate)
+write_wav("answer.wav", out.audio, out.sample_rate)
+print(out.user_text, "->", out.text)
+
+# Continue the conversation, in another voice.
+out = model.generate(next_audio, sample_rate, history=out.history, voice="Zoey")
+```
+
+Live and full duplex: push audio as it arrives. The model decides when the speaker's turn is over,
+starts replying while it is still thinking, and stops if it is talked over.
+
+```python
+with model.stream() as stream:
+    # capture thread:   stream.send(chunk, 16000)
+    for event in stream:
+        if event.kind == "audio":          # a piece of the spoken reply
+            play(event.audio)              # float32 at model.output_sample_rate
+        elif event.kind == "interrupted":  # the user talked over it
+            drop_queued_audio()
+        elif event.kind == "user":         # what it heard
+            print(event.text)
+```
+
+Other events are `speech_start`, `partial` (live transcript), `text` (reply text as written) and
+`done` (with timings). Any number of streams can be open on one loaded model.
+
+`model.voices` lists the 42 voices; pass one as `voice=` to `generate` or `stream`, or set
+`stream.voice` mid-conversation. Anything in `config.json` can be overridden at load time:
+
+```python
+model = Chopstick.from_pretrained(
+    llm__n_gpu_layers=0,                 # CPU only
+    llm__system_prompt="You are a cooking assistant. Answer in one or two spoken sentences.",
+    tts__voice="Zoey",
+    turn__hold_complete=0.8,             # wait longer after a finished sentence
+)
+```
+
+`from_pretrained` also takes a local folder or another Hugging Face repo id.
+
+## Web demo
+
+A local server hosts the model; a browser page streams the microphone to it over a WebSocket and
+plays the reply. Every tab is its own conversation.
+
+```bash
+pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
+```
+
+```bash
+python web/server.py
+```
+
+Then open http://127.0.0.1:8000. `examples/live_mic.py` does the same from a terminal (install
+the `mic` extra).
+
+## Phones
+
+The pipeline is ported to both platforms, on top of each network's native mobile runtime. Each
+port has its own guide with setup, usage and exactly what was tested.
+
+| | iOS / macOS — [`ios/`](ios/README.md) | Android — [`android/`](android/README.md) |
+|---|---|---|
+| Language | Swift package | Kotlin library (`.aar`) with a C++ bridge |
+| Unit tests | 12 pass | 22 pass |
+| Run with the real networks | on a Mac (Apple silicon) | on an arm64 Android emulator |
+| Run on a physical phone | no | no |
+
+## Speed
+
+Measured with the Python build on an Apple M1 Max. "First audio" is counted from the moment the
+user stops talking.
+
+| | LLM on GPU (Metal) | LLM on CPU, 4 threads |
+|---|---|---|
+| Live stream, after a question | 380–530 ms | 440–530 ms |
+| Live stream, after a statement | 750–860 ms | 850–950 ms |
+| LLM | ~165 tokens/s | ~70 tokens/s |
+
+Peak memory with everything loaded is about 1.3 GB. These are laptop measurements; the model has
+not been benchmarked on a phone.
+
+## Limitations
+
+- Reasoning is a 1B model's: it converses, keeps context and handles simple logic, but makes
+  arithmetic and multi-step mistakes often enough to notice.
+- A fragment transcribed with a question mark ("Can you tell me?") is answered immediately.
+- English only.
+
+## Repository layout
+
+```
+chopstick/           the Python package: loading, generate(), stream(), turn detection
+config.json          pipeline and turn-detection settings (also published with the weights)
+web/                 browser demo
+ios/                 Swift port
+android/             Kotlin port
+examples/            generate.py, live_mic.py
+tests/               test_logic.py (no models), scenarios.py (end to end, real audio)
+scripts/             build_model.py, make_voice_samples.py, publish_to_hf.py, set_repo_names.py
+huggingface/         README.md: the model card shown on Hugging Face
+handler.py           Hugging Face Inference Endpoints handler
+```
+
+The weights (`asr/`, `llm/`, `tts/`) and most of `samples/` are not in git. To work from a
+checkout, fetch them with `python scripts/build_model.py`; the code then loads them from the
+checkout instead of downloading.
+
+## Publishing the weights
+
+```bash
+hf auth login
+```
+
+```bash
+python scripts/publish_to_hf.py
+```
+
+That uploads `config.json`, the three weight folders, `samples/`, `NOTICE` and the model card to
+the Hugging Face repository. A GitHub Action (`.github/workflows/sync-model-card.yml`) re-uploads
+the model card, `config.json` and `NOTICE` whenever they change on `main`; it needs a repository
+secret named `HF_TOKEN`.
+
+## Licenses
+
+Each bundled network keeps its own license; see [NOTICE](NOTICE). Moonshine: MIT. Phonon 31m and
+its voices: Apache 2.0. Llama 3.2: Llama 3.2 Community License and Acceptable Use Policy. Built
+with Llama. The code in this repository has no license file yet.

@@ -1,0 +1,8 @@
+.gradle/
+build/
+local.properties
+.cxx/
+.kotlin/
+third_party/
+# built by scripts/build_ptts.sh
+chopstick/src/main/jniLibs/

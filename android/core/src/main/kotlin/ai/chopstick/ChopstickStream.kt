@@ -1,0 +1,417 @@
+package ai.chopstick
+
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * What the model reports. [kind] is one of:
+ *
+ *     audio         [audio]: a chunk of the spoken reply
+ *     speech_start  the user started talking
+ *     partial       [text]: in-progress transcript, will change
+ *     user          [text]: final text of the user's turn
+ *     text          [text]: a piece of the reply's text, as it is written
+ *     interrupted   the reply was cut off: stop playback, drop queued audio
+ *     done          [text]: the reply as heard; [data]: "interrupted", "timings_ms"
+ */
+class ChopstickEvent(
+    val kind: String,
+    val audio: FloatArray? = null,
+    val text: String = "",
+    val data: Map<String, Any?> = emptyMap(),
+) {
+    /** For `done`: whether the reply was cut off. */
+    val interrupted: Boolean get() = data["interrupted"] == true
+
+    /**
+     * For `done`: "turn_end", "first_token", "first_audio" in milliseconds after the user stopped
+     * talking. The last two are null when the reply was cut off before they happened.
+     */
+    @Suppress("UNCHECKED_CAST")
+    val timingsMs: Map<String, Int?> get() = data["timings_ms"] as? Map<String, Int?> ?: emptyMap()
+
+    override fun toString(): String = "ChopstickEvent($kind${if (text.isNotEmpty()) ", \"$text\"" else ""})"
+
+    companion object {
+        const val AUDIO = "audio"
+        const val SPEECH_START = "speech_start"
+        const val PARTIAL = "partial"
+        const val USER = "user"
+        const val TEXT = "text"
+        const val INTERRUPTED = "interrupted"
+        const val DONE = "done"
+    }
+}
+
+/**
+ * A live, full-duplex conversation with the model.
+ *
+ * Push audio in with [send] whenever it arrives; the model decides when the speaker's turn is
+ * over, and the reply comes back as events while it is still being generated. Talking over a
+ * reply cancels it. A model can hold any number of streams at once, each its own conversation.
+ *
+ *     model.stream().use { stream ->
+ *         stream.send(pcm, 16000)            // from your capture thread
+ *         for (event in stream) {            // from your playback thread
+ *             when (event.kind) {
+ *                 "audio" -> play(event.audio!!)   // mono float at model.outputSampleRate
+ *                 "interrupted" -> dropQueuedAudio()
+ *             }
+ *         }
+ *     }
+ *
+ * Nothing here touches an audio device.
+ *
+ * Threads, as in the Python reference: one "brain" thread consumes an event queue with a
+ * deadline (the turn-taking loop); each reply runs on a reply thread (LLM) with a TTS worker
+ * thread beside it.
+ */
+class ChopstickStream internal constructor(
+    private val model: Chopstick,
+    onEvent: ((ChopstickEvent) -> Unit)?,
+    // realtime=true assumes audio is played as it arrives. False delivers the reply as fast as
+    // it is synthesized (for rendering to a file).
+    private val realtime: Boolean,
+    voice: String?,
+    private val clock: Clock,
+) : AutoCloseable, Iterable<ChopstickEvent> {
+
+    private val cfg = model.config
+
+    // Without a callback, events queue up for receive() / iteration. END marks the close.
+    private val out = LinkedBlockingQueue<Any>()
+    private val emit: (ChopstickEvent) -> Unit = onEvent ?: { out.put(it) }
+
+    @Volatile
+    private var currentVoice: String? = model.tts.checkVoice(voice)
+
+    private val historyLock = Any()
+    private val turns = ArrayList<ChatMessage>()
+
+    private val detector = AdaptiveTurnDetector(cfg.turn)
+    private val quiet = QuietTracker()
+    private val events = LinkedBlockingQueue<BrainEvent>()
+
+    // What the user said before a reply nobody heard. Written by the reply thread, read by the
+    // brain thread after it has joined the reply thread, or once the reply has ended.
+    @Volatile
+    private var carry = ""
+    private var response: Thread? = null
+    private var cancel = AtomicBoolean(false)
+
+    @Volatile
+    private var responding = false
+    private val closed = AtomicBoolean(false)
+
+    private val asr: RecognizerStream = model.asr.open(::asrEvent)
+    private val brain = Thread(::run, "chopstick-turns").apply {
+        isDaemon = true
+        start()
+    }
+
+    private class BrainEvent(
+        val kind: String,
+        val text: String = "",
+        val at: Double = 0.0, // when the event fired
+        val spoke: Double = 0.0, // when the user actually stopped talking
+    )
+
+    // ---------------------------------------------------------------------- input
+
+    /** Push mono float audio from the user. Call from one thread. */
+    fun send(pcm: FloatArray, sampleRate: Int = INPUT_SAMPLE_RATE) {
+        quiet.push(pcm, sampleRate)
+        asr.feed(pcm, sampleRate)
+    }
+
+    /** Skip speech recognition and treat [text] as a finished user turn. */
+    fun sendText(text: String) {
+        events.put(BrainEvent("text", text))
+    }
+
+    /** Stop the current reply. */
+    fun interrupt() {
+        events.put(BrainEvent("interrupt"))
+    }
+
+    /** Stop talking and forget the conversation. */
+    fun reset() {
+        events.put(BrainEvent("reset"))
+    }
+
+    /** The voice replies are spoken in. Setting it takes effect from the next sentence. */
+    var voice: String?
+        get() = currentVoice
+        set(name) {
+            currentVoice = model.tts.checkVoice(name)
+        }
+
+    /** True from the end of the user's turn until the reply has been heard. */
+    val isResponding: Boolean get() = responding
+
+    /** The conversation so far, as the user heard it (a copy). */
+    val history: List<ChatMessage> get() = synchronized(historyLock) { ArrayList(turns) }
+
+    // --------------------------------------------------------------------- output
+
+    /**
+     * Next event, or null on timeout or once the stream is closed. A null [timeoutSeconds] waits
+     * without limit. Only for streams opened without a callback.
+     */
+    fun receive(timeoutSeconds: Double? = null): ChopstickEvent? {
+        val item = if (timeoutSeconds == null) {
+            out.take()
+        } else {
+            out.poll((timeoutSeconds * 1e9).toLong(), TimeUnit.NANOSECONDS)
+        }
+        if (item === END) out.put(END) // stay closed for later callers
+        return item as? ChopstickEvent
+    }
+
+    /** Events until the stream is closed. */
+    override fun iterator(): Iterator<ChopstickEvent> = object : Iterator<ChopstickEvent> {
+        private var next: ChopstickEvent? = null
+        private var ended = false
+
+        override fun hasNext(): Boolean {
+            if (next == null && !ended) {
+                next = receive()
+                ended = next == null
+            }
+            return next != null
+        }
+
+        override fun next(): ChopstickEvent {
+            if (!hasNext()) throw NoSuchElementException()
+            return next!!.also { next = null }
+        }
+    }
+
+    override fun close() {
+        if (!closed.compareAndSet(false, true)) return
+        asr.close()
+        events.put(BrainEvent("stop"))
+        brain.join()
+        out.put(END)
+    }
+
+    // ------------------------------------------------------------ turn-taking loop
+
+    private fun asrEvent(kind: String, text: String) {
+        val now = clock.now()
+        events.put(BrainEvent(kind, text.trim(), now, now - quiet.quietFor))
+    }
+
+    private fun run() {
+        val pending = ArrayList<String>() // finished segments of the turn in progress
+        var spokeUntil = 0.0
+        var deadline: Double? = null
+        var extended = 0.0
+
+        while (true) {
+            val limit = deadline
+            val event = if (limit == null) {
+                events.take()
+            } else {
+                val timeout = max(0.0, limit - clock.now())
+                events.poll((timeout * 1e9).toLong(), TimeUnit.NANOSECONDS)
+            }
+            if (event == null) {
+                if (quiet.quietFor < 0.1 && extended < 0.6) {
+                    // The input is loud again, before the VAD has caught up.
+                    deadline = clock.now() + 0.15
+                    extended += 0.15
+                    continue
+                }
+                val text = pending.joinToString(" ")
+                pending.clear()
+                deadline = null
+                beginResponse(text, spokeUntil)
+                continue
+            }
+
+            when (event.kind) {
+                "stop" -> {
+                    stopResponse()
+                    return
+                }
+                "interrupt" -> stopResponse()
+                "reset" -> {
+                    stopResponse()
+                    synchronized(historyLock) { turns.clear() }
+                    carry = ""
+                    pending.clear()
+                    deadline = null
+                }
+                "text" -> {
+                    pending.clear()
+                    deadline = null
+                    beginResponse(event.text, clock.now())
+                }
+                AsrEvent.STARTED -> {
+                    deadline = null // the user is talking again: keep the turn open
+                    emit(ChopstickEvent(ChopstickEvent.SPEECH_START))
+                }
+                AsrEvent.PARTIAL -> {
+                    val text = event.text
+                    emit(ChopstickEvent(ChopstickEvent.PARTIAL, text = (pending + text).joinToString(" ")))
+                    if (responding && text.length >= cfg.turn.bargeInMinChars) {
+                        stopResponse() // barge-in
+                    }
+                }
+                AsrEvent.COMPLETED -> {
+                    val text = event.text
+                    if (text.split(WHITESPACE).count { it.isNotEmpty() } >= cfg.turn.minWords) {
+                        pending.add(text)
+                        spokeUntil = event.spoke
+                    }
+                    if (pending.isNotEmpty()) {
+                        val hold = detector.holdFor(pending.joinToString(" "))
+                        deadline = max(event.at, spokeUntil + hold)
+                        extended = 0.0
+                    }
+                }
+            }
+        }
+    }
+
+    // --------------------------------------------------------------------- replies
+
+    private fun stopResponse() {
+        val thread = response
+        response = null
+        if (thread != null && thread.isAlive) {
+            cancel.set(true)
+            thread.join()
+        }
+    }
+
+    private fun beginResponse(turnText: String, spokeUntil: Double) {
+        stopResponse()
+        var text = turnText
+        if (carry.isNotEmpty()) {
+            text = "$carry $text"
+            carry = ""
+        }
+        text = text.trim()
+        if (text.isEmpty()) return
+        emit(ChopstickEvent(ChopstickEvent.USER, text = text))
+        val flag = AtomicBoolean(false)
+        cancel = flag
+        responding = true
+        val committed = clock.now()
+        response = Thread({ respond(text, spokeUntil, committed, flag) }, "chopstick-reply").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun respond(userText: String, spokeUntil: Double, committed: Double, cancel: AtomicBoolean) {
+        val llm = model.llm
+        val tts = model.tts
+        val ttsCfg = cfg.tts
+        val rate = model.outputSampleRate
+        val marks = ConcurrentHashMap<String, Double>()
+        // (first sample, text) of each chunk. Written by the TTS worker, read after it is joined.
+        val starts = ArrayList<Pair<Long, String>>()
+        var samples = 0L
+        val chunks = LinkedBlockingQueue<Any>()
+
+        /** Seconds of delivered audio that have not been played yet. */
+        fun ahead(): Double = samples.toDouble() / rate - (clock.now() - marks.getValue("first_audio"))
+
+        val voiceThread = Thread({
+            while (true) {
+                val chunk = chunks.take()
+                if (chunk === END) break
+                if (cancel.get()) continue // drain the queue
+                chunk as String
+                starts.add(samples to chunk)
+                tts.stream(chunk, cancel, currentVoice) { pcm ->
+                    marks.putIfAbsent("first_audio", clock.now())
+                    samples += pcm.size
+                    emit(ChopstickEvent(ChopstickEvent.AUDIO, audio = pcm))
+                    while (realtime && !cancel.get() && ahead() > ttsCfg.lookahead) {
+                        clock.sleep(0.02)
+                    }
+                }
+            }
+            while (realtime && samples > 0 && !cancel.get() && ahead() > 0) {
+                clock.sleep(0.02) // the reply is over when it has been heard
+            }
+        }, "chopstick-tts").apply {
+            isDaemon = true
+            start()
+        }
+
+        val chunker = SpeechChunker(ttsCfg.firstChunkMinChars, ttsCfg.chunkMaxChars)
+        val written = StringBuilder()
+        try {
+            llm.stream(llm.messages(history, userText), cancel, null) { delta ->
+                marks.putIfAbsent("first_token", clock.now())
+                written.append(delta)
+                emit(ChopstickEvent(ChopstickEvent.TEXT, text = delta))
+                for (chunk in chunker.push(delta)) chunks.put(chunk)
+            }
+            if (!cancel.get()) {
+                for (chunk in chunker.flush()) chunks.put(chunk)
+            }
+        } finally {
+            chunks.put(END)
+            voiceThread.join()
+        }
+
+        var reply = written.toString()
+        val interrupted = cancel.get()
+        if (interrupted) {
+            emit(ChopstickEvent(ChopstickEvent.INTERRUPTED))
+            // Remember only what the user actually heard.
+            val firstAudio = marks["first_audio"]
+            val heard = if (firstAudio == null) Double.NEGATIVE_INFINITY else clock.now() - firstAudio
+            reply = if (heard < cfg.turn.minHeard) {
+                ""
+            } else {
+                starts.filter { (start, _) -> start < heard * rate }.joinToString(" ") { it.second }
+            }
+        }
+        reply = reply.trim()
+        if (reply.isNotEmpty()) {
+            synchronized(historyLock) {
+                turns.add(ChatMessage("user", userText))
+                turns.add(ChatMessage("assistant", reply))
+            }
+        } else {
+            // Cut off before it was heard: the user was still mid-thought, so what they said
+            // belongs to their next turn.
+            carry = userText
+        }
+
+        fun ms(key: String): Int? = marks[key]?.let { ((it - spokeUntil) * 1000).roundToInt() }
+
+        responding = false
+        emit(
+            ChopstickEvent(
+                ChopstickEvent.DONE,
+                text = reply,
+                data = mapOf(
+                    "interrupted" to interrupted,
+                    // Milliseconds after the user stopped talking.
+                    "timings_ms" to mapOf(
+                        "turn_end" to ((committed - spokeUntil) * 1000).roundToInt(),
+                        "first_token" to ms("first_token"),
+                        "first_audio" to ms("first_audio"),
+                    ),
+                ),
+            ),
+        )
+    }
+
+    private companion object {
+        val END = Any()
+        val WHITESPACE = Regex("$WS+")
+    }
+}

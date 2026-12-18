@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chopstick v1</title>
+    <link rel="stylesheet" href="/static/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Chopstick v1</h1>
+        <span id="status" class="status" data-state="connecting">Connecting</span>
+      </header>
+
+      <section class="stage">
+        <button id="mic" class="mic" type="button" aria-pressed="false" aria-label="Microphone" disabled>
+          <span class="ring" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+            <path
+              d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0M12 17.5V21m-3.5 0h7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <p id="hint" class="hint">Loading the model…</p>
+        <p id="caption" class="caption" aria-live="polite"></p>
+      </section>
+
+      <section id="log" class="log" aria-label="Conversation"></section>
+
+      <form id="compose" class="compose">
+        <input
+          id="text"
+          type="text"
+          placeholder="Or type a question"
+          autocomplete="off"
+          aria-label="Type a question"
+          disabled
+        />
+        <button type="submit" id="send" disabled>Ask</button>
+      </form>
+
+      <footer>
+        <label class="toggle">
+          <input type="checkbox" id="bargein" checked />
+          Let me interrupt while it speaks
+        </label>
+        <label class="voice">
+          Voice
+          <select id="voice" disabled>
+            <option value="">Default</option>
+          </select>
+          <a href="/voices/" target="_blank" rel="noopener">Hear them all</a>
+        </label>
+        <span class="actions">
+          <button type="button" id="stop" class="link" disabled>Stop speaking</button>
+          <button type="button" id="reset" class="link" disabled>New conversation</button>
+        </span>
+      </footer>
+    </main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>
