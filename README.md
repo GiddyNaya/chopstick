@@ -4,6 +4,8 @@ An ultralight, real-time speech-to-speech model: spoken English in, spoken Engli
 reasoning step in between. It is built to run on-device on consumer hardware such as mobile
 phones, so every part is quantized and streams.
 
+![Chopstick v1: ultralight, real-time voice AI that runs on-device](assets/social-preview.png)
+
 **Weights, demo audio and voice samples:**
 [huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1).
 

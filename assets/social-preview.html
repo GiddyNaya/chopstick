@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chopstick v1 social preview</title>
+<style>
+  :root {
+    --bg: #131312;
+    --panel: #1c1c1a;
+    --ink: #f1efe8;
+    --muted: #a09c92;
+    --line: #2f2e2a;
+    --accent: #4fb89d;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1280px; height: 640px; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "SF Pro Display", "Helvetica Neue", Arial, sans-serif;
+    position: relative;
+  }
+  /* soft glow behind the artwork */
+  body::before {
+    content: "";
+    position: absolute;
+    right: -140px; top: -120px;
+    width: 760px; height: 760px;
+    background: radial-gradient(circle, rgba(79,184,157,0.20), rgba(79,184,157,0) 62%);
+  }
+  .frame {
+    position: absolute; inset: 0;
+    padding: 76px 84px 70px;
+    display: flex; flex-direction: column; justify-content: space-between;
+  }
+  .kicker {
+    font-size: 22px; letter-spacing: 0.16em; text-transform: uppercase;
+    color: var(--accent); font-weight: 600;
+  }
+  h1 {
+    margin-top: 18px;
+    font-size: 118px; line-height: 1; font-weight: 750; letter-spacing: -0.035em;
+  }
+  h1 span { color: var(--muted); font-weight: 400; letter-spacing: -0.02em; }
+  .tagline {
+    margin-top: 26px; max-width: 690px;
+    font-size: 35px; line-height: 1.28; color: var(--ink); font-weight: 400;
+    letter-spacing: -0.01em;
+  }
+  .tagline em { font-style: normal; color: var(--accent); white-space: nowrap; }
+
+  .facts {
+    font-size: 26px; color: var(--muted); letter-spacing: 0.01em;
+  }
+  .facts b { color: var(--ink); font-weight: 550; }
+  .facts i { font-style: normal; margin: 0 14px; color: var(--line); }
+
+  /* artwork: a pair of chopsticks holding a sound wave */
+  svg.art { position: absolute; right: 70px; top: 64px; width: 420px; height: 420px; }
+</style>
+</head>
+<body>
+  <svg class="art" viewBox="0 0 420 420" fill="none" aria-hidden="true">
+    <!-- the wave, held between the sticks -->
+    <g stroke="#4fb89d" stroke-width="13" stroke-linecap="round">
+      <line x1="96"  y1="262" x2="96"  y2="292"/>
+      <line x1="124" y1="240" x2="124" y2="314"/>
+      <line x1="152" y1="206" x2="152" y2="348"/>
+      <line x1="180" y1="232" x2="180" y2="322"/>
+      <line x1="208" y1="186" x2="208" y2="368"/>
+      <line x1="236" y1="224" x2="236" y2="330"/>
+      <line x1="264" y1="250" x2="264" y2="304"/>
+      <line x1="292" y1="266" x2="292" y2="288"/>
+    </g>
+    <!-- two chopsticks, tapering toward the tips -->
+    <path d="M356 22 L384 34 L128 214 L120 204 Z" fill="#f1efe8"/>
+    <path d="M398 78 L414 104 L140 232 L134 220 Z" fill="#f1efe8" opacity="0.72"/>
+  </svg>
+
+  <div class="frame">
+    <div>
+      <div class="kicker">Speech-to-speech model</div>
+      <h1>Chopstick <span>v1</span></h1>
+      <p class="tagline">Ultralight, real-time voice AI that runs <em>on-device</em>. Talk to it, it talks back.</p>
+    </div>
+    <div>
+      <p class="facts"><b>929 MB</b><i>|</i><b>42 voices</b><i>|</i>Python<i>·</i>iOS<i>·</i>Android</p>
+    </div>
+  </div>
+</body>
+</html>

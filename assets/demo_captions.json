@@ -1,0 +1,34 @@
+{
+  "note": "Captions for samples/demo_conversation.wav. Each line has one or more phrases: [start s, end s, text]. Times were measured from the recording, so re-recording the demo means re-measuring them.",
+  "chapters": [
+    [0.0, "A question"],
+    [6.6, "A follow-up that needs context"],
+    [13.6, "Waits for you to finish"],
+    [24.7, "Joins a pause in mid-sentence"],
+    [37.6, "Stops when you interrupt"],
+    [49.6, "Simple reasoning"]
+  ],
+  "lines": [
+    {"who": "user", "phrases": [[0.70, 2.18, "What is the capital of France?"]]},
+    {"who": "model", "phrases": [[3.02, 4.76, "The capital of France is Paris."]]},
+
+    {"who": "user", "phrases": [[7.16, 8.78, "And what language do they speak there?"]]},
+    {"who": "model", "phrases": [[9.64, 11.70, "French is the official language of France."]]},
+
+    {"who": "user", "phrases": [[14.16, 15.56, "I've been feeling tired all week."], [16.04, 17.06, "Do you have any advice?"]]},
+    {"who": "model", "phrases": [[16.50, 16.80, "You might"]], "cut": "stopped: you were still talking"},
+    {"who": "model", "phrases": [[18.00, 19.60, "You might want to try getting more sleep,"], [20.38, 22.88, "eating a balanced diet, and staying hydrated."]]},
+
+    {"who": "user", "phrases": [[25.28, 27.52, "I'd like to know the distance between the Earth and"], [28.50, 29.04, "the Moon."]]},
+    {"who": "model", "phrases": [[30.24, 35.80, "The average distance between the Earth and the Moon is about 384,400 kilometers."]]},
+
+    {"who": "user", "phrases": [[38.16, 40.28, "Tell me about the history of the Roman Empire."]]},
+    {"who": "model", "phrases": [[41.48, 43.82, "The Roman Empire was founded in 27 BC,"]], "cut": "interrupted"},
+    {"who": "user", "phrases": [[43.12, 43.48, "Stop."], [44.10, 45.24, "What is two plus two?"]]},
+    {"who": "model", "phrases": [[44.34, 44.64, "What would"]], "cut": "stopped: you were still talking"},
+    {"who": "model", "phrases": [[46.18, 47.64, "Two plus two is four."]]},
+
+    {"who": "user", "phrases": [[50.18, 53.54, "If a shirt costs twenty dollars and is half price, what do I pay?"]]},
+    {"who": "model", "phrases": [[54.70, 57.28, "If a shirt costs $20 and is half price,"], [57.96, 59.16, "you pay $10."]]}
+  ]
+}
