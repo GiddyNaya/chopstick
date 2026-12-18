@@ -28,6 +28,7 @@ object ModelDownloader {
     private const val LIST_URL = "https://huggingface.co/api/models/$REPO/tree/main?recursive=true"
     private const val FILE_URL = "https://huggingface.co/$REPO/resolve/main/"
     private const val MARKER = ".complete"
+    private const val LIST = ".files"
     private const val ATTEMPTS = 6
 
     /** The size shown before the file list has been fetched. */
@@ -63,6 +64,26 @@ object ModelDownloader {
 
     fun isReady(context: Context): Boolean = File(modelDir(context), MARKER).isFile
 
+    /**
+     * After a restart of the app: show how far an earlier download got, from the file list it
+     * saved. Nothing is trusted from this; [start] fetches the list again.
+     */
+    fun restore(context: Context) {
+        if (state.phase != Phase.IDLE || state.total > 0) return
+        val dir = modelDir(context)
+        val saved = File(dir, LIST)
+        if (!saved.isFile || isReady(context)) return
+        try {
+            val entries = saved.readLines().filter { '\t' in it }.map {
+                Entry(it.substringAfter('\t'), it.substringBefore('\t').toLong())
+            }
+            val done = onDisk(dir, entries)
+            if (done > 0) state = State(Phase.IDLE, done, entries.sumOf { it.size })
+        } catch (e: Exception) {
+            saved.delete()
+        }
+    }
+
     /** Forget that the files were verified, so the download screen checks them again. */
     fun invalidate(context: Context) {
         File(modelDir(context), MARKER).delete()
@@ -97,6 +118,7 @@ object ModelDownloader {
             val entries = fetchList()
             val total = entries.sumOf { it.size }
             Log.i(TAG, "download: ${entries.size} files, $total bytes")
+            File(dir, LIST).writeText(entries.joinToString("\n") { "${it.size}\t${it.path}" })
             val free = dir.usableSpace
             val missing = total - onDisk(dir, entries)
             if (free < missing + 64L * 1024 * 1024) {

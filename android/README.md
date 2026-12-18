@@ -25,6 +25,7 @@ android/
   chopstick/   Android library (arm64-v8a, minSdk 26): the adapters
     MoonshineRecognizer.kt, LlamaReasoner.kt + LlamaJni.kt, PhononSpeaker.kt + PhononTTS.kt,
     ChopstickAndroid.kt (loader), src/main/cpp/ (JNI over llama.h + CMake)
+  app/         the demo app (ai.chopstick.demo): downloads the weights on first launch, then talks
   sample/      AudioIo.kt: AudioRecord -> stream.send, audio events -> AudioTrack. Not part of the port.
   scripts/build_ptts.sh   builds libptts_ffi.so into chopstick/src/main/jniLibs/
 ```
@@ -222,6 +223,83 @@ adb logcat -d -s chopstick-smoke
 ```
 
 (`./gradlew connectedDebugAndroidTest` reinstalls the test app and so removes the pushed files.)
+
+## Demo app
+
+`app/` is a small installable app around the library: plain Android Views, no dependencies of
+its own, dark theme in the web demo's colours.
+
+```sh
+./scripts/build_ptts.sh            # once, see Build
+./gradlew :app:assembleDebug
+cp app/build/outputs/apk/debug/app-debug.apk dist/chopstick-v1-debug.apk   # dist/ is gitignored
+```
+
+The APK is about 40 MB: the code and the native runtimes for arm64-v8a (Moonshine + ONNX
+Runtime 17.7 MB, Phonon 9.9 MB, llama.cpp 5.4 MB, JNA 0.2 MB) and no weights. It is signed with
+the standard Android debug key, which is enough to sideload it; there is no release keystore
+and it is not meant for a store.
+
+Install it on an arm64 phone (Android 8.0 or newer, a CPU from about 2019 or later, see Build):
+
+```sh
+adb install -r dist/chopstick-v1-debug.apk
+```
+
+or copy the APK to the phone, open it from a file manager and allow "install unknown apps" for
+that file manager when asked. A debug-signed build cannot replace a build signed with another
+key: uninstall the other one first.
+
+**First launch.** The app explains that the model (about 930 MB) has to be downloaded and
+fetches `config.json`, `asr/`, `llm/` and `tts/` from the public Hugging Face repo
+[`giddynaya/Chopstick-v1`](https://huggingface.co/giddynaya/Chopstick-v1) into its private
+storage (`files/model`), with a progress bar (MB done / total, speed, current file). The file
+list and sizes come from the repo's API at that moment, so the app needs no update when a file
+changes. The download runs in a foreground service with a notification, so the app can be left
+meanwhile; it can be paused, and a paused, failed or killed download continues where it stopped
+(finished files are skipped by size, a partial file is continued with an HTTP Range request).
+On a metered connection it asks before starting. When every file is there with the listed size
+the conversation screen opens; afterwards the app works offline. If the phone has too little
+free storage, or the network fails six times in a row on one file, it says why and offers Retry.
+
+**Conversation.** A large microphone button starts and stops listening; the status line shows
+Listening / Hearing you / Thinking / Speaking; the transcript shows "You" and "Chopstick"
+bubbles, with the words being recognised right now in grey. Talking over a reply interrupts it,
+and the bubble then keeps only what was heard. There is also a text field (the reply is spoken
+either way), "Stop speaking", "New conversation" and a voice picker with the 43 voices. If the
+microphone permission is refused, typing still works. The screen stays on while the microphone
+is on or a reply is in progress, and the microphone is switched off when the app goes to the
+background. Audio is the approach of `sample/AudioIo.kt` (in `app/.../Conversation.kt`):
+`AudioRecord` on `VOICE_COMMUNICATION` with `AcousticEchoCanceler`, an `AudioTrack` that is
+flushed on `interrupted`, voice-call audio routed to the loudspeaker.
+
+**What was verified for the app** (arm64-v8a emulator, Android 16 / API 36, headless and
+without audio hardware, on a busy Mac; not on a phone):
+
+- The APK builds, is debug-signed, installs and starts.
+- The whole 928,914,504-byte download (57 files) ran once for real against Hugging Face, in
+  about four minutes, and was verified. During it the screen was rotated twice, the app was
+  sent to the background and brought back, the download was paused, and the process was killed
+  (`am force-stop`); after the relaunch it continued a partial file with a Range request. The
+  foreground service and its notification were present (`dumpsys`).
+- With the files already in place (pushed with adb on a second, fresh emulator) the download
+  step only checked them and went on.
+- The model loaded, a typed question was answered in the transcript and `AudioTrack` accepted
+  the reply's 2.5 s of audio; a follow-up used the conversation's memory; "Stop speaking" cut a
+  long reply and the bubble kept the heard sentence, marked "interrupted"; "New conversation"
+  cleared the transcript; the voice picker listed the voices and a reply was spoken as "Pippa";
+  the conversation survived rotation and background/resume; a cold start with the model present
+  went straight to loading. No crash was logged.
+- Microphone: refusing the permission left the app usable; granting it switched to "Listening"
+  with the screen kept on, through a rotation, and leaving the app switched it off.
+
+Not verified: anything audible. The emulator had no audio hardware, so nobody heard the reply
+(only that the samples were written to the `AudioTrack`), the microphone delivered silence, and
+barge-in by voice, echo cancellation (the emulator reported no echo canceller) and the
+loudspeaker routing were not exercised in the app. The metered-connection dialog, the
+low-storage and network-failure messages and the launcher icon's look were not exercised
+either. Load times and latencies on the emulator (first audio 1.2 to 3.6 s after a typed
+question, with the host at a load average near 40) say nothing about a phone.
 
 ## What was verified
 

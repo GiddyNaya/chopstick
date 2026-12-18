@@ -51,4 +51,6 @@ add_library(chopstick_llama SHARED chopstick_llama.cpp)
 target_link_libraries(chopstick_llama PRIVATE llama log)
 # Only the JNI entry points are exported.
 target_compile_options(chopstick_llama PRIVATE -fvisibility=hidden -Wall -Wextra)
-target_link_options(chopstick_llama PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+# --strip-all: debug variants are not stripped by the Android Gradle plugin, and llama.cpp's
+# symbols are 55 MB.
+target_link_options(chopstick_llama PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384 -Wl,--strip-all)
