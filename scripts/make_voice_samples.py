@@ -26,7 +26,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from chopstick.config import HF_REPO, Config  # noqa: E402
+from chopstick.config import GITHUB_REPO, HF_REPO, Config  # noqa: E402
 from chopstick.tts import Speaker  # noqa: E402
 from chopstick.wav import write_wav  # noqa: E402
 
@@ -95,12 +95,14 @@ def main() -> None:
     # ---- model card demo players (same address style as the voice clips)
     samples = base.removesuffix("voices/")
     video, audio = samples + "demo_conversation.mp4", samples + "demo_conversation.wav"
+    # The title card, shown before the video loads. It lives in the code repository.
+    poster = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/assets/demo-video-cover.png"
     readme = fill(
         readme,
         DEMO_START,
         DEMO_END,
         [
-            f'<video controls preload="metadata" width="100%" src="{video}"></video>',
+            f'<video controls preload="metadata" width="100%" poster="{poster}" src="{video}"></video>',
             "",
             "The same recording as audio only, in stereo with the user on the left channel and the",
             "model on the right:",
