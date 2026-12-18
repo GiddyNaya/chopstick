@@ -5,6 +5,8 @@
 
   samples/demo_conversation.wav  +  assets/demo_captions.json  ->  samples/demo_conversation.mp4
 
+It opens on assets/demo-video-cover.png as a title card.
+
 The audio is the recording, untouched apart from mixing its two channels (user
 left, model right) to the centre. The captions appear word by word as each
 side speaks, over a scrolling waveform coloured by who is talking.
@@ -25,6 +27,11 @@ ROOT = Path(__file__).resolve().parent.parent
 AUDIO = ROOT / "samples" / "demo_conversation.wav"
 CAPTIONS = ROOT / "assets" / "demo_captions.json"
 OUT = ROOT / "samples" / "demo_conversation.mp4"
+# The video opens on this image, so players that show the first frame as a
+# thumbnail (GitHub does) show a title card rather than an empty screen. It is
+# held until just before the first words, then fades into the conversation.
+COVER = ROOT / "assets" / "demo-video-cover.png"
+COVER_HOLD, COVER_FADE = 0.45, 0.25
 
 W, H, FPS = 1280, 720, 30
 BG = (19, 19, 18)
@@ -158,6 +165,7 @@ def main() -> None:
     measure = ImageDraw.Draw(Image.new("RGB", (8, 8)))
     bubbles = [Bubble(line, measure) for line in data["lines"]]
     chapters = data["chapters"]
+    cover = Image.open(COVER).convert("RGB").resize((W, H)) if COVER.exists() else None
 
     encoder = subprocess.Popen(
         [
@@ -226,6 +234,9 @@ def main() -> None:
                 [x, wave_mid - half, x + bar_w, wave_mid + half], radius=2,
                 fill=mix(BG, colour if loud > 0.04 else LINE, fade),
             )
+
+        if cover is not None and t < COVER_HOLD + COVER_FADE:
+            image = Image.blend(cover, image, ease((t - COVER_HOLD) / COVER_FADE))
 
         encoder.stdin.write(image.tobytes())
         if frame % 300 == 0:
