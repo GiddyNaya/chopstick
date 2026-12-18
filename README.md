@@ -6,10 +6,9 @@ phones, so every part is quantized and streams.
 
 **Weights, demo audio and voice samples:**
 [huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1).
-This repository is the code.
 
 Chopstick is a cascade packaged as one model, not a single neural network. Three quantized
-networks run as one streaming pipeline behind one interface:
+networks run as one streaming pipeline:
 
 | Stage | Network | Size |
 |---|---|---|
@@ -78,8 +77,8 @@ model = Chopstick.from_pretrained(
 
 ## Web demo
 
-A local server hosts the model; a browser page streams the microphone to it over a WebSocket and
-plays the reply. Every tab is its own conversation.
+Talk to the model from your browser. The model runs on your own machine; the page sends your
+microphone audio to it over a WebSocket and plays the spoken reply as it arrives.
 
 ```bash
 pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
@@ -102,7 +101,6 @@ port has its own guide with setup, usage and exactly what was tested.
 | Language | Swift package | Kotlin library (`.aar`) with a C++ bridge |
 | Unit tests | 12 pass | 22 pass |
 | Run with the real networks | on a Mac (Apple silicon) | on an arm64 Android emulator |
-| Run on a physical phone | no | no |
 
 ## Speed
 
@@ -161,6 +159,8 @@ secret named `HF_TOKEN`.
 
 ## Licenses
 
-Each bundled network keeps its own license; see [NOTICE](NOTICE). Moonshine: MIT. Phonon 31m and
-its voices: Apache 2.0. Llama 3.2: Llama 3.2 Community License and Acceptable Use Policy. Built
-with Llama. The code in this repository has no license file yet.
+The code in this repository is under the [MIT License](LICENSE).
+
+The model weights are separate and each bundled network keeps its own license; see
+[NOTICE](NOTICE). Moonshine: MIT. Phonon 31m and its voices: Apache 2.0. Llama 3.2: Llama 3.2
+Community License and Acceptable Use Policy. Built with Llama.

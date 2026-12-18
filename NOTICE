@@ -17,4 +17,6 @@ tts/  Phonon 31m (English), Gradium
 tts/voices/  The 42 English voices of the Phonon voice catalog, Gradium
       Apache License 2.0. https://huggingface.co/gradium/phonon-voices
 
-The code in chopstick/, handler.py, scripts/, examples/ and tests/ is original to this repository.
+The code (chopstick/, web/, ios/, android/, scripts/, examples/, tests/ and handler.py) is original
+to the Chopstick project and is under the MIT License; see LICENSE in the code repository,
+https://github.com/GiddyNaya/chopstick.

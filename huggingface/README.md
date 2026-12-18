@@ -256,5 +256,9 @@ samples/             the demo conversation and one clip per voice
 
 ## Licenses
 
-Each bundled network keeps its own license; see `NOTICE`. Moonshine: MIT. Phonon 31m: Apache 2.0.
-Llama 3.2: Llama 3.2 Community License and Acceptable Use Policy. Built with Llama.
+Each bundled network keeps its own license; see `NOTICE`. Moonshine: MIT. Phonon 31m and its
+voices: Apache 2.0. Llama 3.2: Llama 3.2 Community License and Acceptable Use Policy. Built with
+Llama.
+
+The code, in the [GitHub repository](https://github.com/GiddyNaya/chopstick), is under the MIT
+License.
