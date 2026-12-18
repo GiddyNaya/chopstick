@@ -88,8 +88,7 @@ pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
 python web/server.py
 ```
 
-Then open http://127.0.0.1:8000. `examples/live_mic.py` does the same from a terminal (install
-the `mic` extra).
+Then open http://127.0.0.1:8000.
 
 ## Phones
 
