@@ -1,5 +1,6 @@
 package ai.chopstick.android
 
+import android.os.Process
 import ai.chopstick.Chopstick
 import ai.chopstick.ChopstickConfig
 import java.io.File
@@ -36,7 +37,17 @@ object ChopstickAndroid {
         val times = LinkedHashMap<String, Double>()
 
         var t = System.nanoTime()
-        val asr = MoonshineRecognizer(cfg.asr, modelDir)
+        // Listening must stay quick while a reply is being written and spoken, or talking over
+        // the reply is noticed seconds late. The recognizer's worker threads are created here
+        // and inherit this thread's priority, so raise it for the load and put it back after.
+        val tid = Process.myTid()
+        val priority = Process.getThreadPriority(tid)
+        val asr = try {
+            Process.setThreadPriority(MoonshineRecognizer.PRIORITY)
+            MoonshineRecognizer(cfg.asr, modelDir)
+        } finally {
+            Process.setThreadPriority(priority)
+        }
         times["asr"] = (System.nanoTime() - t) / 1e9
 
         t = System.nanoTime()

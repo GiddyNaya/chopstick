@@ -207,10 +207,12 @@ object Conversation {
     private fun onMain(event: ChopstickEvent, samples: Long) {
         when (event.kind) {
             ChopstickEvent.SPEECH_START -> {
+                Log.d(TAG, "speech start")
                 hearing = true
                 if (!responding) status = Status.HEARING
             }
             ChopstickEvent.PARTIAL -> {
+                Log.d(TAG, "partial: ${event.text}")
                 hearing = true
                 partial = event.text
                 if (!responding) status = Status.HEARING

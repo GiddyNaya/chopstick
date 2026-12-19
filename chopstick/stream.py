@@ -234,19 +234,28 @@ class Stream:
         samples = 0
         chunks: queue.Queue[str | None] = queue.Queue()
 
+        # When the speaker will have played everything delivered so far. Audio
+        # that arrives after the speaker has run dry starts playing when it
+        # arrives, not where the previous audio would have continued: on a slow
+        # device there are gaps between sentences, and without this the reply
+        # would count as heard while it is still being played.
+        play_end = 0.0
+
         def ahead() -> float:
             """Seconds of delivered audio that have not been played yet."""
-            return samples / rate - (time.perf_counter() - marks["first_audio"])
+            return play_end - time.perf_counter()
 
         def speak() -> None:
-            nonlocal samples
+            nonlocal samples, play_end
             while (chunk := chunks.get()) is not None:
                 if cancel.is_set():
                     continue  # drain the queue
                 starts.append((samples, chunk))
                 for pcm in tts.stream(chunk, cancel, self._voice):
-                    marks.setdefault("first_audio", time.perf_counter())
+                    now = time.perf_counter()
+                    marks.setdefault("first_audio", now)
                     samples += len(pcm)
+                    play_end = max(now, play_end) + len(pcm) / rate
                     self._emit(Event("audio", audio=pcm))
                     while self._realtime and not cancel.is_set() and ahead() > cfg.lookahead:
                         time.sleep(0.02)
@@ -276,7 +285,8 @@ class Stream:
         if interrupted:
             self._emit(Event("interrupted"))
             # Remember only what the user actually heard.
-            heard = time.perf_counter() - marks.get("first_audio", float("inf"))
+            # Seconds of the reply that have come out of the speaker.
+            heard = samples / rate - max(0.0, ahead()) if "first_audio" in marks else float("-inf")
             if heard < self._cfg.turn.min_heard:
                 reply = ""
             else:

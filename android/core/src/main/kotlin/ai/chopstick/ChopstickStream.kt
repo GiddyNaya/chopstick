@@ -321,8 +321,14 @@ class ChopstickStream internal constructor(
         var samples = 0L
         val chunks = LinkedBlockingQueue<Any>()
 
+        // When the speaker will have played everything delivered so far. Audio that arrives
+        // after the speaker has run dry starts playing when it arrives, not where the previous
+        // audio would have continued: on a slow device there are gaps between sentences, and
+        // without this the reply would count as heard while it is still being played.
+        var playEnd = 0.0
+
         /** Seconds of delivered audio that have not been played yet. */
-        fun ahead(): Double = samples.toDouble() / rate - (clock.now() - marks.getValue("first_audio"))
+        fun ahead(): Double = playEnd - clock.now()
 
         val voiceThread = Thread({
             while (true) {
@@ -332,8 +338,10 @@ class ChopstickStream internal constructor(
                 chunk as String
                 starts.add(samples to chunk)
                 tts.stream(chunk, cancel, currentVoice) { pcm ->
-                    marks.putIfAbsent("first_audio", clock.now())
+                    val now = clock.now()
+                    marks.putIfAbsent("first_audio", now)
                     samples += pcm.size
+                    playEnd = max(now, playEnd) + pcm.size.toDouble() / rate
                     emit(ChopstickEvent(ChopstickEvent.AUDIO, audio = pcm))
                     while (realtime && !cancel.get() && ahead() > ttsCfg.lookahead) {
                         clock.sleep(0.02)
@@ -370,8 +378,12 @@ class ChopstickStream internal constructor(
         if (interrupted) {
             emit(ChopstickEvent(ChopstickEvent.INTERRUPTED))
             // Remember only what the user actually heard.
-            val firstAudio = marks["first_audio"]
-            val heard = if (firstAudio == null) Double.NEGATIVE_INFINITY else clock.now() - firstAudio
+            // Seconds of the reply that have come out of the speaker.
+            val heard = if (marks["first_audio"] == null) {
+                Double.NEGATIVE_INFINITY
+            } else {
+                samples.toDouble() / rate - max(0.0, ahead())
+            }
             reply = if (heard < cfg.turn.minHeard) {
                 ""
             } else {

@@ -1,5 +1,6 @@
 package ai.chopstick.android
 
+import android.os.Process
 import ai.chopstick.AsrCallback
 import ai.chopstick.AsrConfig
 import ai.chopstick.AsrEvent
@@ -80,6 +81,11 @@ class MoonshineRecognizer(cfg: AsrConfig, modelDir: File) : Recognizer {
         JNI.moonshineFreeTranscriber(handle)
     }
 
+    companion object {
+        /** Above the reply's threads (default priority), below audio capture and playback. */
+        const val PRIORITY = Process.THREAD_PRIORITY_URGENT_DISPLAY // -8
+    }
+
     private class Block(val pcm: FloatArray, val rate: Int)
 
     private val END = Block(FloatArray(0), 0)
@@ -117,6 +123,11 @@ class MoonshineRecognizer(cfg: AsrConfig, modelDir: File) : Recognizer {
         }
 
         private fun listen() {
+            try {
+                Process.setThreadPriority(PRIORITY)
+            } catch (e: Exception) {
+                // keep the default priority
+            }
             val batch = ArrayList<Block>()
             while (true) {
                 batch.clear()

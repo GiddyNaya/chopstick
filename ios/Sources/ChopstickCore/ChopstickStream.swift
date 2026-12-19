@@ -290,8 +290,8 @@ public final class ChopstickStream: @unchecked Sendable {
 
         // Seconds of delivered audio that have not been played yet.
         func ahead() -> Double {
-            guard let first = marks.firstAudio else { return 0 }
-            return Double(marks.samples) / rate - (now() - first)
+            guard marks.firstAudio != nil else { return 0 }
+            return marks.playEnd - now()
         }
 
         let voiceThread = Thread { [self] in
@@ -303,8 +303,10 @@ public final class ChopstickStream: @unchecked Sendable {
                 do {
                     try model.speaker.speak(chunk, voice: voice, cancel: cancel) { [self] pcm in
                         if cancel.isSet { return }
-                        if marks.firstAudio == nil { marks.firstAudio = now() }
+                        let at = now()
+                        if marks.firstAudio == nil { marks.firstAudio = at }
                         marks.samples += pcm.count
+                        marks.playEnd = max(at, marks.playEnd) + Double(pcm.count) / rate
                         emit(.audio(pcm))
                         while realtime && !cancel.isSet && ahead() > tts.lookahead {
                             Thread.sleep(forTimeInterval: 0.02)
@@ -347,7 +349,8 @@ public final class ChopstickStream: @unchecked Sendable {
         if interrupted {
             emit(.interrupted)
             // Remember only what the user actually heard.
-            let heard = marks.firstAudio.map { now() - $0 } ?? -1
+            // Seconds of the reply that have come out of the speaker.
+            let heard = marks.firstAudio == nil ? -1 : Double(marks.samples) / rate - max(0, ahead())
             if heard < config.turn.minHeard {
                 replyText = ""
             } else {
@@ -389,6 +392,10 @@ private final class Marks: @unchecked Sendable {
     var firstToken: Double?
     var firstAudio: Double?
     var samples = 0
+    /// When the speaker will have played everything delivered so far. Audio that arrives
+    /// after the speaker ran dry starts playing when it arrives, so gaps between sentences
+    /// on a slow device do not make the reply count as heard while it is still playing.
+    var playEnd = 0.0
     var starts: [(Int, String)] = []  // (first sample, text) of each chunk
     var failure: String?
 }
