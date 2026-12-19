@@ -572,9 +572,33 @@ class MainActivity : Activity() {
         render()
     }
 
-    private fun title() = label("Chopstick", 20f, bold = true).apply {
-        maxLines = 1
-        ellipsize = android.text.TextUtils.TruncateAt.END
+    /** The name, with a link under it back to the project. */
+    private fun title() = column().apply {
+        addView(
+            label("Chopstick", 20f, bold = true).apply {
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                includeFontPadding = false
+            },
+        )
+        addView(
+            label("GitHub \u2197", 12f, R.color.accent).apply {
+                contentDescription = "Open the Chopstick project on GitHub"
+                includeFontPadding = false
+                setPadding(0, dp(3), dp(12), dp(3))
+                setOnClickListener { openProject() }
+            },
+            lp(WRAP_CONTENT, WRAP_CONTENT),
+        )
+    }
+
+    private fun openProject() {
+        val page = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(PROJECT_URL))
+        try {
+            startActivity(page)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(this, PROJECT_URL, android.widget.Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun switchButton(text: String, description: String, onClick: () -> Unit) = button(text, false).apply {
@@ -865,6 +889,7 @@ class MainActivity : Activity() {
     private companion object {
         // For demo recordings. Outlives the activity, so a rebuilt screen carries on recording.
         var frameTape: FrameTape? = null
+        const val PROJECT_URL = "https://github.com/GiddyNaya/chopstick"
         const val LIVE = "live"
         const val CHAT = "chat"
         const val PREF_SCREEN = "screen"
