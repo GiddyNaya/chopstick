@@ -585,6 +585,13 @@ class MainActivity : Activity() {
             label("GitHub \u2197", 12f, R.color.accent).apply {
                 contentDescription = "Open the Chopstick project on GitHub"
                 includeFontPadding = false
+                gravity = Gravity.CENTER_VERTICAL
+                getDrawable(R.drawable.ic_github)?.mutate()?.let { mark ->
+                    mark.setTint(color(R.color.accent))
+                    mark.setBounds(0, 0, dp(13), dp(13))
+                    setCompoundDrawables(mark, null, null, null)
+                    compoundDrawablePadding = dp(5)
+                }
                 setPadding(0, dp(3), dp(12), dp(3))
                 setOnClickListener { openProject() }
             },

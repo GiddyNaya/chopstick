@@ -587,3 +587,9 @@ body.live .actions {
   color: var(--accent);
   text-decoration: underline;
 }
+
+.source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
