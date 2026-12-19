@@ -97,7 +97,7 @@ class LogicTest {
             {
               "model_type": "chopstick", "version": "1", "language": "en",
               "asr": {"path": "asr", "arch": "tiny-streaming", "update_interval": 0.1,
-                      "vad_window": 0.2, "vad_threshold": null},
+                      "vad_window": 0.5, "vad_threshold": null},
               "turn": {"hold_question": 0.0, "hold_complete": 0.6, "hold_neutral": 0.75,
                        "hold_incomplete": 1.5, "min_words": 1, "barge_in_min_chars": 4, "min_heard": 0.6},
               "llm": {"path": "llm/Llama-3.2-1B-Instruct-Q4_K_M.gguf", "n_ctx": 2048, "n_threads": 4,

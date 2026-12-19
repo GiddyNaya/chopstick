@@ -79,12 +79,11 @@ object Bench {
 
     /**
      * The whole pipeline as the app runs it, with typed questions: when the reply starts and
-     * whether synthesis keeps up with playback. [llmThreads] 0 = the library's own choice;
-     * [firstWaitMs] < 0 = the configured value.
+     * whether synthesis keeps up with playback. [llmThreads] 0 = the library's own choice.
      *
      *     adb shell am start -n ai.chopstick.demo/.MainActivity --ei bench_e2e 1
      */
-    fun conversation(context: Context, llmThreads: Int, firstWaitMs: Int) {
+    fun conversation(context: Context, llmThreads: Int) {
         val dir = ModelDownloader.modelDir(context.applicationContext)
         thread(name = "chopstick-bench") {
             try {
@@ -93,9 +92,8 @@ object Bench {
                     cfg.llm.nThreadsBatch = cfg.llm.nThreads
                     cfg.llm.nThreads = llmThreads
                 }
-                if (firstWaitMs >= 0) cfg.tts.firstChunkMaxWait = firstWaitMs / 1000.0
                 val model = ChopstickAndroid.load(dir, cfg)
-                Log.i(TAG, "start conversation llm=${cfg.llm.nThreads}/${cfg.llm.nThreadsBatch} first wait=${cfg.tts.firstChunkMaxWait}")
+                Log.i(TAG, "start conversation llm=${cfg.llm.nThreads}/${cfg.llm.nThreadsBatch}")
                 val rate = model.outputSampleRate
                 val done = java.util.concurrent.LinkedBlockingQueue<String>()
                 var firstAt = 0L

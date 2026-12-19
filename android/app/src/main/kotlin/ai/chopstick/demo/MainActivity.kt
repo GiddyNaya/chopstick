@@ -75,7 +75,7 @@ class MainActivity : Activity() {
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && savedInstanceState == null && intent.hasExtra("bench_e2e") && ModelDownloader.isReady(this)) {
             benchmarking = true
-            Bench.conversation(this, intent.getIntExtra("bench_llm", 0), intent.getIntExtra("bench_wait", -1))
+            Bench.conversation(this, intent.getIntExtra("bench_llm", 0))
         } else if (debuggable && savedInstanceState == null && intent.hasExtra("bench_llm") && ModelDownloader.isReady(this)) {
             benchmarking = true
             Bench.run(

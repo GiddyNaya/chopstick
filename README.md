@@ -1,6 +1,6 @@
 # Chopstick v1
 
-An ultralight, real-time speech-to-speech model: spoken English in, spoken English out, with a
+An ultrafast, real-time speech-to-speech model: spoken English in, spoken English out, with a
 reasoning step in between. It is built to run on-device on consumer hardware such as mobile
 phones, so every part is quantized and streams.
 
@@ -110,8 +110,8 @@ user stops talking.
 
 | | LLM on GPU (Metal) | LLM on CPU, 4 threads |
 |---|---|---|
-| Live stream, after a question | 380–530 ms | 440–530 ms |
-| Live stream, after a statement | 750–860 ms | 850–950 ms |
+| Live stream, after a question | 560–720 ms | 520–760 ms |
+| Live stream, after a statement | 740–1000 ms | 870–1250 ms |
 | LLM | ~165 tokens/s | ~70 tokens/s |
 
 Peak memory with everything loaded is about 1.3 GB. These are laptop measurements; the model has

@@ -20,7 +20,7 @@ base_model:
 
 # Chopstick v1
 
-Chopstick v1 is an ultralight, real-time speech-to-speech model: spoken English in, spoken English out, with a reasoning
+Chopstick v1 is an ultrafast, real-time speech-to-speech model: spoken English in, spoken English out, with a reasoning
 step in between. It is built to run on-device on consumer hardware such as mobile phones, so every
 part is quantized and streams.
 
@@ -198,8 +198,8 @@ Apple M1 Max. "First audio" is measured from the moment the user stops talking.
 
 | | LLM on GPU (Metal) | LLM on CPU, 4 threads |
 |---|---|---|
-| Live stream, after a question | 380–530 ms | 440–530 ms |
-| Live stream, after a statement | 750–860 ms | 850–950 ms |
+| Live stream, after a question | 560–720 ms | 520–760 ms |
+| Live stream, after a statement | 740–1000 ms | 870–1250 ms |
 | `generate()` on a recorded question, first audio | 150–180 ms | — |
 | LLM | ~165 tokens/s | ~70 tokens/s |
 

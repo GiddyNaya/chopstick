@@ -21,7 +21,7 @@ class AsrConfig(
     /** Seconds of audio between transcript updates. It stretches by itself on a slow device. */
     var updateInterval: Double = 0.1,
     /** Smoothing window of Moonshine's VAD, in seconds. */
-    var vadWindow: Double = 0.2,
+    var vadWindow: Double = 0.5,
     /** null = library default. */
     var vadThreshold: Double? = null,
 )
@@ -83,12 +83,6 @@ class TtsConfig(
     var speed: Double = 0.0,
     /** The first chunk is cut early (at a clause) so speech starts sooner. */
     var firstChunkMinChars: Int = 24,
-    /**
-     * If the first sentence is still being written this many seconds after the reply's first
-     * word, start speaking the words there are (at least [firstChunkMinChars]). Only a slow
-     * processor ever waits this long. 0 = always wait for the sentence or clause.
-     */
-    var firstChunkMaxWait: Double = 0.9,
     var chunkMaxChars: Int = 220,
     /**
      * In a live stream, synthesis stays only this many seconds ahead of playback, so an
@@ -162,7 +156,6 @@ class ChopstickConfig(
                     "device" -> cfg.tts.device = v as String
                     "voice" -> cfg.tts.voice = v as String?
                     "n_threads" -> cfg.tts.nThreads = num(v).toInt()
-                    "first_chunk_max_wait" -> cfg.tts.firstChunkMaxWait = num(v)
                     "speed" -> cfg.tts.speed = num(v)
                     "first_chunk_min_chars" -> cfg.tts.firstChunkMinChars = num(v).toInt()
                     "chunk_max_chars" -> cfg.tts.chunkMaxChars = num(v).toInt()

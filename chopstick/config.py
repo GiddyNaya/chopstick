@@ -30,10 +30,11 @@ class AsrConfig:
     # Seconds of audio between transcript updates. Lower reacts faster and costs
     # more CPU; it stretches by itself on a device that cannot keep up.
     update_interval: float = 0.1
-    # Smoothing window of Moonshine's VAD. The library default (0.5 s) takes
-    # about 0.4 s to notice that speech stopped; 0.2 s takes about 0.2 s. It
-    # splits speech at shorter pauses, which the turn detector joins up again.
-    vad_window: float = 0.2
+    # Smoothing window of Moonshine's VAD, at the library default. A shorter
+    # window (0.2 s) notices the end of speech about 0.2 s sooner, but it cuts
+    # long speech at every short pause and the pieces are recognized badly:
+    # words go missing and stray fragments such as "4." appear.
+    vad_window: float = 0.5
     vad_threshold: float | None = None  # None = library default
 
 

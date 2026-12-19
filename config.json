@@ -6,7 +6,7 @@
     "path": "asr",
     "arch": "tiny-streaming",
     "update_interval": 0.1,
-    "vad_window": 0.2,
+    "vad_window": 0.5,
     "vad_threshold": null
   },
   "turn": {

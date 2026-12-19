@@ -21,9 +21,10 @@ public struct ChopstickConfig: Sendable {
         public var arch = "tiny-streaming"
         /// Seconds of audio between transcript updates.
         public var updateInterval = 0.1
-        /// Smoothing window of Moonshine's VAD. 0.2 s notices the end of speech in
-        /// about 0.2 s; the library default of 0.5 s takes about 0.4 s.
-        public var vadWindow = 0.2
+        /// Smoothing window of Moonshine's VAD, at the library default. A shorter window
+        /// reacts sooner but cuts long speech at short pauses, and the pieces are
+        /// recognized badly.
+        public var vadWindow = 0.5
         public var vadThreshold: Double?
         public init() {}
     }
