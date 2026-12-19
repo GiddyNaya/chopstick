@@ -93,6 +93,12 @@ class Stream:
         """Skip speech recognition and treat `text` as a finished user turn."""
         self._events.put(("text", text))
 
+    def say(self, text: str) -> None:
+        """Speak `text` as the model's own turn, without anything from the user
+        first: a greeting when a conversation starts, for example. It goes into
+        the history as something the model said and can be talked over."""
+        self._events.put(("say", text))
+
     def interrupt(self) -> None:
         """Stop the current reply."""
         self._events.put(("interrupt", None))
@@ -181,6 +187,9 @@ class Stream:
             elif kind == "text":
                 pending, deadline = [], None
                 self._begin_response(payload, time.perf_counter())
+            elif kind == "say":
+                if not self._responding and not pending:  # never over a turn in progress
+                    self._begin_response("", time.perf_counter(), say=payload.strip())
             elif kind == "started":
                 deadline = None  # the user is talking again: keep the turn open
                 self._emit(Event("speech_start"))
@@ -206,26 +215,34 @@ class Stream:
             self._cancel.set()
             thread.join()
 
-    def _begin_response(self, text: str, spoke_until: float) -> None:
+    def _begin_response(self, text: str, spoke_until: float, say: str = "") -> None:
         self._stop_response()
-        if self._carry:
-            text, self._carry = f"{self._carry} {text}", ""
-        text = text.strip()
-        if not text:
-            return
-        self._emit(Event("user", text=text))
+        if say:
+            text = ""  # the model's own line: there is no user turn
+        else:
+            if self._carry:
+                text, self._carry = f"{self._carry} {text}", ""
+            text = text.strip()
+            if not text:
+                return
+            self._emit(Event("user", text=text))
         self._cancel = threading.Event()
         self._responding = True
         self._response = threading.Thread(
             target=self._respond,
-            args=(text, spoke_until, time.perf_counter(), self._cancel),
+            args=(text, spoke_until, time.perf_counter(), self._cancel, say),
             name="chopstick-reply",
             daemon=True,
         )
         self._response.start()
 
     def _respond(
-        self, user_text: str, spoke_until: float, committed: float, cancel: threading.Event
+        self,
+        user_text: str,
+        spoke_until: float,
+        committed: float,
+        cancel: threading.Event,
+        say: str = "",
     ) -> None:
         llm, tts = self._model.llm, self._model.tts
         cfg, rate = self._cfg.tts, self._model.output_sample_rate
@@ -268,7 +285,9 @@ class Stream:
         chunker = SpeechChunker(cfg.first_chunk_min_chars, cfg.chunk_max_chars)
         reply = ""
         try:
-            for delta in llm.stream(llm.messages(self.history, user_text), cancel):
+            # A line to say as given skips the language model.
+            source = [say] if say else llm.stream(llm.messages(self.history, user_text), cancel)
+            for delta in source:
                 marks.setdefault("first_token", time.perf_counter())
                 reply += delta
                 self._emit(Event("text", text=delta))
@@ -293,11 +312,10 @@ class Stream:
                 reply = " ".join(text for start, text in starts if start < heard * rate)
         reply = reply.strip()
         if reply:
-            self.history += [
-                {"role": "user", "content": user_text},
-                {"role": "assistant", "content": reply},
-            ]
-        else:
+            if user_text:
+                self.history.append({"role": "user", "content": user_text})
+            self.history.append({"role": "assistant", "content": reply})
+        elif user_text:
             # Cut off before it was heard: the user was still mid-thought, so
             # what they said belongs to their next turn.
             self._carry = user_text
@@ -312,6 +330,9 @@ class Stream:
                 text=reply,
                 data={
                     "interrupted": interrupted,
+                    # How much of the language model's context window the conversation
+                    # fills. Absent for a line spoken as given, which uses none.
+                    **({} if say else {"context": {"tokens": llm.context_tokens, "limit": llm.cfg.n_ctx}}),
                     # Milliseconds after the user stopped talking.
                     "timings_ms": {
                         "turn_end": round((committed - spoke_until) * 1000),

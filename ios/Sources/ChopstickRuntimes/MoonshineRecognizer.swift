@@ -2,7 +2,7 @@ import ChopstickCore
 import Foundation
 import MoonshineVoice
 
-/// Speech recognition with Moonshine Tiny (quantized, ONNX Runtime). A port of
+/// Speech recognition with Moonshine Small (streaming, quantized, ONNX Runtime). A port of
 /// `chopstick/asr.py`. One recognizer holds the network; any number of streams
 /// can listen through it at the same time, each from its own thread.
 public final class MoonshineRecognizer: Recognizer {
@@ -11,7 +11,10 @@ public final class MoonshineRecognizer: Recognizer {
     private let oneShot = NSLock()
 
     public init(config: ChopstickConfig.Asr, modelDirectory: URL) throws {
-        let archs: [String: ModelArch] = ["tiny-streaming": .tinyStreaming, "tiny": .tiny]
+        let archs: [String: ModelArch] = [
+            "small-streaming": .smallStreaming, "tiny-streaming": .tinyStreaming,
+            "medium-streaming": .mediumStreaming, "tiny": .tiny,
+        ]
         guard let arch = archs[config.arch] else {
             throw ChopstickError("asr arch must be one of \(archs.keys.sorted()), got \"\(config.arch)\"")
         }

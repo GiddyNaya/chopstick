@@ -13,7 +13,7 @@
 
 Inside, three quantized networks run as one streaming pipeline:
 
-    Moonshine Tiny (speech -> text, VAD) -> adaptive turn detection
+    Moonshine Small (speech -> text, VAD) -> adaptive turn detection
       -> Llama 3.2 1B (reasoning) -> Phonon 31m (text -> speech)
 """
 

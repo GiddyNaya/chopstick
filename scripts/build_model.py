@@ -3,7 +3,7 @@
     python scripts/build_model.py [--out DIR]
 
     config.json                              pipeline + turn-detection settings
-    asr/   Moonshine Tiny streaming, 8-bit .ort           45 MB
+    asr/   Moonshine Small streaming, 8-bit .ort         142 MB
     llm/   Llama-3.2-1B-Instruct-Q4_K_M.gguf             808 MB
     tts/   Phonon 31m, model.q8.gguf                      65 MB
     tts/voices/   all 42 English Phonon voices             11 MB
@@ -70,9 +70,9 @@ def main() -> None:
     if not (asr / "encoder.ort").exists():
         from moonshine_voice import ModelArch, get_model_for_language
 
-        print("Moonshine Tiny (streaming, quantized)…")
+        print("Moonshine Small (streaming, quantized)…")
         with tempfile.TemporaryDirectory() as cache:
-            path, _ = get_model_for_language("en", ModelArch.TINY_STREAMING, cache_root=Path(cache))
+            path, _ = get_model_for_language("en", ModelArch.SMALL_STREAMING, cache_root=Path(cache))
             shutil.copytree(path, asr, dirs_exist_ok=True)
 
     llm = out / config.llm.path

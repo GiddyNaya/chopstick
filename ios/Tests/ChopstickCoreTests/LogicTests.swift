@@ -82,7 +82,7 @@ final class LogicTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let config = try ChopstickConfig.load(modelDirectory: root)
-        XCTAssertEqual(config.asr.arch, "tiny-streaming")
+        XCTAssertEqual(config.asr.arch, "small-streaming")
         XCTAssertEqual(config.asr.vadWindow, 0.5)
         XCTAssertEqual(config.turn.holdComplete, 0.6)
         XCTAssertEqual(config.turn.bargeInMinChars, 4)

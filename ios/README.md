@@ -85,7 +85,7 @@ changed at load time:
 let model = try Chopstick.load(modelDirectory: modelFolder, phononModels: phonon) { config in
     config.llm.systemPrompt = "You are a cooking assistant. Answer in one or two spoken sentences."
     config.tts.voice = "Zoey"
-    config.turn.holdComplete = 0.8
+    config.turn.holdComplete = 1.5
 }
 ```
 

@@ -1,4 +1,4 @@
-"""Speech recognition with Moonshine Tiny (quantized, ONNX Runtime).
+"""Speech recognition with Moonshine Small (streaming, quantized, ONNX Runtime).
 
 One `Recognizer` holds the network. Any number of `RecognizerStream`s can
 listen through it at the same time, each from its own thread.
@@ -24,7 +24,12 @@ class Recognizer:
         from moonshine_voice import ModelArch
         from moonshine_voice.transcriber import Transcriber
 
-        archs = {"tiny-streaming": ModelArch.TINY_STREAMING, "tiny": ModelArch.TINY}
+        archs = {
+            "small-streaming": ModelArch.SMALL_STREAMING,
+            "tiny-streaming": ModelArch.TINY_STREAMING,
+            "medium-streaming": ModelArch.MEDIUM_STREAMING,
+            "tiny": ModelArch.TINY,
+        }
         if cfg.arch not in archs:
             raise ValueError(f"asr arch must be one of {sorted(archs)}, got {cfg.arch!r}")
         path = model_dir / cfg.path

@@ -21,7 +21,6 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.AdapterView
-import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -34,13 +33,18 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * One activity, two screens: the first-launch download of the model, then the conversation.
+ * One activity: the first-launch download of the model, then the conversation, which has two
+ * faces over the same state: "live", a hands-free call around a large orb (the default), and
+ * "chat", the transcript with a text field. Switching between them changes nothing but the view.
  * All state lives in [ModelDownloader] and [Conversation], so this can be recreated at any time
  * (rotation, coming back from the background) and simply draws what is there.
  */
 class MainActivity : Activity() {
     private lateinit var root: FrameLayout
-    private var screen = "" // "download" | "loading" | "talk" | "failed"
+    private var screen = "" // "download" | "loading" | "live" | "chat" | "failed"
+    private var mode = LIVE // which face of the conversation: LIVE or CHAT; remembered
+    private var started = false // between onStart and onStop
+    private var voiceRestored = false // the remembered voice has been applied to the loaded model
 
     // Download screen
     private var progressBar: ProgressBar? = null
@@ -57,6 +61,28 @@ class MainActivity : Activity() {
     private var input: EditText? = null
     private var voicePicker: Spinner? = null
 
+    // Live screen
+    private var orb: OrbView? = null
+    private var liveTimer: TextView? = null
+    private var liveStatus: TextView? = null
+    private var liveCaption: TextView? = null
+    private var callButton: Button? = null
+    private var muteButton: Button? = null
+    private var hangUpButton: Button? = null
+    private var micDenied = false // the microphone permission was just refused: say so
+    /** How full the language model's context window is, to add after a status: "  ·  context 12%". */
+    private fun contextNote(): String =
+        if (Conversation.contextPercent > 0) "  ·  context ${Conversation.contextPercent}%" else ""
+
+    private val tick = object : Runnable {
+        override fun run() {
+            val timer = liveTimer ?: return
+            if (!started || !Call.active) return
+            timer.text = Call.clock(Call.elapsedMs()) + contextNote()
+            timer.postDelayed(this, 500)
+        }
+    }
+
     private val onChange: () -> Unit = { render() }
     private var benchmarking = false // a speed test is using the phone: do not load the model too
 
@@ -72,6 +98,7 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC // the volume keys set the reply's volume
+        mode = if (prefs().getString(PREF_SCREEN, LIVE) == CHAT) CHAT else LIVE
         ModelDownloader.restore(this)
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && savedInstanceState == null && intent.hasExtra("bench_asr") && ModelDownloader.isReady(this)) {
@@ -95,10 +122,19 @@ class MainActivity : Activity() {
         super.onStart()
         ModelDownloader.addListener(onChange)
         Conversation.addListener(onChange)
+        started = true
+        // Back in a call that was not muted: the microphone was closed in onStop, open it again.
+        if (Call.active && !Call.muted && !Conversation.micOn && Conversation.phase == Conversation.Phase.READY &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) {
+            if (!Conversation.startMic()) Call.muted = true
+        }
         render()
     }
 
     override fun onStop() {
+        started = false
+        liveTimer?.removeCallbacks(tick)
         ModelDownloader.removeListener(onChange)
         Conversation.removeListener(onChange)
         if (!isChangingConfigurations) {
@@ -111,9 +147,19 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------- which screen
 
     private fun render() {
+        if (!voiceRestored && Conversation.phase == Conversation.Phase.READY) {
+            // The voice chosen last time, if the model still has it; otherwise the default stays.
+            voiceRestored = true
+            prefs().getString(PREF_VOICE, null)?.let { Conversation.chooseVoice(it) } // tells the listeners: draws
+        }
+        if (Call.justEnded() && Conversation.bubbles.isNotEmpty()) {
+            // The last words of the call came through after it ended: no reply to them.
+            Conversation.stopSpeaking()
+            Conversation.newConversation() // tells the listeners: draws
+        }
         val want = when {
             !ModelDownloader.isReady(this) -> "download"
-            Conversation.phase == Conversation.Phase.READY -> "talk"
+            Conversation.phase == Conversation.Phase.READY -> mode
             Conversation.phase == Conversation.Phase.FAILED -> "failed"
             else -> "loading"
         }
@@ -122,9 +168,12 @@ class MainActivity : Activity() {
             root.removeAllViews()
             progressBar = null
             transcript = null
+            liveTimer?.removeCallbacks(tick)
+            liveTimer = null
+            orb = null
             when (want) {
                 "download" -> buildDownload()
-                "loading" -> buildMessage("Loading the model…", "Three networks, about 930 MB. This takes a few seconds.", null) {}
+                "loading" -> buildMessage("Loading the model…", "Three networks, about 1 GB. This takes a few seconds.", null) {}
                 "failed" -> buildMessage(
                     "The model could not be loaded",
                     Conversation.error ?: "",
@@ -134,17 +183,18 @@ class MainActivity : Activity() {
                     ModelDownloader.invalidate(this)
                     render()
                 }
-                "talk" -> {
-                    buildTalk()
-                }
+                CHAT -> buildTalk()
+                LIVE -> buildLive()
             }
         }
         when (want) {
             "download" -> renderDownload()
             "loading" -> if (!benchmarking) Conversation.load(this) // no-op while it is loading
-            "talk" -> renderTalk()
+            CHAT -> renderTalk()
+            LIVE -> renderLive()
         }
-        val active = want == "talk" && (Conversation.micOn || Conversation.status != Conversation.Status.IDLE)
+        val active = (want == CHAT || want == LIVE) &&
+            (Call.active || Conversation.micOn || Conversation.status != Conversation.Status.IDLE)
         if (active || ModelDownloader.state.running) {
             window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         } else {
@@ -213,7 +263,7 @@ class MainActivity : Activity() {
             label(
                 "Before the first conversation the model has to be downloaded: three small networks " +
                     "(speech recognition, a 1B language model, speech synthesis with 42 voices), about " +
-                    "930 MB in total. It is stored in the app's private storage and nothing is sent " +
+                    "About 1 GB in total. It is stored in the app's private storage and nothing is sent " +
                     "anywhere afterwards: everything runs offline.",
                 15f,
             ).apply { setLineSpacing(0f, 1.25f) },
@@ -247,7 +297,7 @@ class MainActivity : Activity() {
             setTextColor(color(if (s.phase == ModelDownloader.Phase.FAILED) R.color.danger else R.color.accent))
             text = when {
                 s.phase == ModelDownloader.Phase.FAILED -> "The download stopped: ${s.error}\nWhat was downloaded is kept; Retry continues from there."
-                isMetered() -> "You are on a metered connection (mobile data). Wi-Fi is recommended for a 930 MB download."
+                isMetered() -> "You are on a metered connection (mobile data). Wi-Fi is recommended for a 1 GB MB download."
                 else -> "Wi-Fi recommended. You can leave the app while it downloads."
             }
         }
@@ -281,7 +331,7 @@ class MainActivity : Activity() {
         if (isMetered()) {
             AlertDialog.Builder(this)
                 .setTitle("Download on mobile data?")
-                .setMessage("The model is about 930 MB and this connection is metered.")
+                .setMessage("The model is about 1 GB and this connection is metered.")
                 .setPositiveButton("Download") { _, _ -> startDownload() }
                 .setNegativeButton("Not now", null)
                 .show()
@@ -309,22 +359,9 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(10), dp(10), dp(10))
         }
-        top.addView(label("Chopstick", 20f, bold = true), lp(0, WRAP_CONTENT, 1f))
-        voicePicker = Spinner(this).apply {
-            contentDescription = "Voice"
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, Conversation.voices).apply {
-                setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
-            setSelection(Conversation.voices.indexOf(Conversation.voice).coerceAtLeast(0))
-            onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-                override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    Conversation.chooseVoice(Conversation.voices[position])
-                }
-
-                override fun onNothingSelected(parent: AdapterView<*>?) {}
-            }
-        }
-        top.addView(voicePicker, lp(dp(150), WRAP_CONTENT))
+        top.addView(title(), lp(0, WRAP_CONTENT, 1f))
+        voicePicker = voiceSpinner()
+        top.addView(voicePicker, lp(dp(116), WRAP_CONTENT))
         top.addView(
             button("+", false).apply {
                 textSize = 24f
@@ -336,6 +373,10 @@ class MainActivity : Activity() {
                 setOnClickListener { Conversation.newConversation() }
             },
             lp(dp(44), dp(44), left = 6),
+        )
+        top.addView(
+            switchButton("Live", "Switch to the live screen") { show(LIVE) },
+            lp(WRAP_CONTENT, dp(44), left = 6),
         )
         page.addView(top, lp(MATCH_PARENT, WRAP_CONTENT))
 
@@ -408,6 +449,7 @@ class MainActivity : Activity() {
 
     private fun onMicButton() {
         if (Conversation.micOn) {
+            if (Call.active) Call.muted = true // in a call, closing the microphone is muting it
             Conversation.stopMic()
         } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             startMic()
@@ -417,9 +459,13 @@ class MainActivity : Activity() {
     }
 
     private fun startMic() {
-        if (!Conversation.startMic()) {
+        if (Conversation.startMic()) {
+            micDenied = false
+            if (Call.active) Call.muted = false
+        } else {
             Toast.makeText(this, "The microphone could not be opened. You can still type.", Toast.LENGTH_LONG).show()
         }
+        render()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
@@ -429,12 +475,14 @@ class MainActivity : Activity() {
             startMic()
         } else {
             Toast.makeText(this, "No microphone permission. You can still type your messages.", Toast.LENGTH_LONG).show()
+            micDenied = true
+            render()
         }
     }
 
     private fun renderTalk() {
         val list = transcript ?: return
-        statusText?.text = Conversation.status.label
+        statusText?.text = Conversation.status.label + contextNote()
         micButton?.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(color(if (Conversation.micOn) R.color.danger else R.color.accent))
@@ -493,7 +541,315 @@ class MainActivity : Activity() {
         )
     }
 
+    // -------------------------------------------------------------------- live screen
+
+    private fun prefs() = getSharedPreferences("ui", Context.MODE_PRIVATE)
+
+    /** Switch between the live and the chat screen. The conversation is not touched. */
+    private fun show(which: String) {
+        if (mode == which) return
+        input?.let { (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0) }
+        mode = which
+        prefs().edit().putString(PREF_SCREEN, which).apply()
+        render()
+    }
+
+    private fun title() = label("Chopstick", 20f, bold = true).apply {
+        maxLines = 1
+        ellipsize = android.text.TextUtils.TruncateAt.END
+    }
+
+    private fun switchButton(text: String, description: String, onClick: () -> Unit) = button(text, false).apply {
+        contentDescription = description
+        minWidth = 0
+        minimumWidth = 0
+        setPadding(dp(13), 0, dp(13), 0)
+        setOnClickListener { onClick() }
+    }
+
+    /**
+     * The speaker picker. Open, it lists the voices under their groups' headings, with their
+     * gender; closed, it shows the chosen voice's name alone.
+     */
+    private fun voiceSpinner() = Spinner(this).apply {
+        contentDescription = "Speaker"
+        val rows = VoiceList.rows(this@MainActivity, Conversation.voices)
+        adapter = object : android.widget.BaseAdapter() {
+            override fun getCount() = rows.size
+
+            override fun getItem(position: Int) = rows[position]
+
+            override fun getItemId(position: Int) = position.toLong()
+
+            override fun areAllItemsEnabled() = false
+
+            override fun isEnabled(position: Int) = rows[position].name != null // headings cannot be chosen
+
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View =
+                label(rows[position].name ?: "", 16f).apply {
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(dp(8), dp(8), dp(4), dp(8))
+                }
+
+            // A Spinner allows one view type only, so headings and voices are built apart, not recycled.
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup?): View {
+                val row = rows[position]
+                return if (row.name == null) {
+                    label(row.label, 12f, R.color.muted, bold = true).apply {
+                        setPadding(dp(16), dp(14), dp(16), dp(4))
+                        isAllCaps = true
+                        letterSpacing = 0.08f
+                    }
+                } else {
+                    label(row.label, 16f, if (row.name == Conversation.voice) R.color.accent else R.color.text).apply {
+                        setPadding(dp(24), dp(11), dp(20), dp(11))
+                        minWidth = dp(190)
+                    }
+                }
+            }
+        }
+        setPopupBackgroundDrawable(pill(R.color.panel_high, 12))
+        setSelection(rows.indexOfFirst { it.name == Conversation.voice }.coerceAtLeast(rows.indexOfFirst { it.name != null }.coerceAtLeast(0)))
+        onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val name = rows[position].name ?: return
+                if (name == Conversation.voice) return // also the call made when the picker is built
+                Conversation.chooseVoice(name)
+                prefs().edit().putString(PREF_VOICE, name).apply() // remembered for the next launch
+            }
+
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+    }
+
+    private fun callButton(text: String, colorId: Int, textColorId: Int) = button(text, false).apply {
+        textSize = 17f
+        typeface = Typeface.DEFAULT_BOLD
+        setTextColor(color(textColorId))
+        background = pill(colorId, 29)
+        minHeight = dp(58)
+        minimumHeight = dp(58)
+    }
+
+    /**
+     * The live screen: a call. An orb that shows who has the floor, the call's clock, one line of
+     * status, a few lines of caption, and either "Start call" or "Mute" and "End call".
+     */
+    private fun buildLive() {
+        val metrics = resources.displayMetrics
+        val landscape = metrics.widthPixels > metrics.heightPixels
+        val page = column()
+
+        val top = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(16), dp(10), dp(10), dp(10))
+        }
+        top.addView(title(), lp(0, WRAP_CONTENT, 1f))
+        top.addView(voiceSpinner(), lp(dp(150), WRAP_CONTENT))
+        top.addView(switchButton("Chat", "Switch to the chat screen") { show(CHAT) }, lp(WRAP_CONTENT, dp(44), left = 6))
+        page.addView(top, lp(MATCH_PARENT, WRAP_CONTENT))
+
+        val orbSize = if (landscape) {
+            minOf(dp(210), (metrics.heightPixels * 0.5f).toInt())
+        } else {
+            minOf(dp(280), (metrics.widthPixels * 0.72f).toInt())
+        }
+        val orbView = OrbView(this).apply {
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { if (Call.active) toggleMute() else startCall() }
+        }
+        orb = orbView
+
+        liveTimer = label("", 15f, R.color.muted).apply {
+            gravity = Gravity.CENTER
+            typeface = Typeface.MONOSPACE
+            contentDescription = "Call time and context use"
+        }
+        liveStatus = label("", 20f, R.color.accent, bold = true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "Status"
+        }
+        liveCaption = label("", 17f, R.color.muted).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setLineSpacing(0f, 1.2f)
+            val lines = if (landscape) 3 else CAPTION_LINES
+            minLines = lines
+            maxLines = lines
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            // The caption is cut to its last lines by its width, which is only known once laid out.
+            addOnLayoutChangeListener { v, left, _, right, _, oldLeft, _, oldRight, _ ->
+                if (right - left != oldRight - oldLeft) v.post { renderLive() }
+            }
+        }
+
+        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER }
+        callButton = callButton("Start call", R.color.accent, R.color.bg).apply { setOnClickListener { startCall() } }
+        muteButton = callButton("Mute", R.color.panel_high, R.color.text).apply { setOnClickListener { toggleMute() } }
+        hangUpButton = callButton("End call", R.color.danger, R.color.bg).apply { setOnClickListener { endCall() } }
+        controls.addView(callButton, lp(0, WRAP_CONTENT, 1f))
+        controls.addView(muteButton, lp(0, WRAP_CONTENT, 1f))
+        controls.addView(hangUpButton, lp(0, WRAP_CONTENT, 1f, left = 12))
+
+        if (landscape) {
+            // The orb on the left; the words and the buttons on the right.
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+            row.addView(
+                FrameLayout(this).apply { addView(orbView, FrameLayout.LayoutParams(orbSize, orbSize, Gravity.CENTER)) },
+                lp(0, WRAP_CONTENT, 1f),
+            )
+            val side = column(Gravity.CENTER_HORIZONTAL).apply { setPadding(dp(8), 0, dp(20), dp(8)) }
+            side.addView(liveTimer, lp(MATCH_PARENT, WRAP_CONTENT))
+            side.addView(liveStatus, lp(MATCH_PARENT, WRAP_CONTENT, top = 2))
+            side.addView(liveCaption, lp(MATCH_PARENT, WRAP_CONTENT, top = 8))
+            side.addView(controls, lp(MATCH_PARENT, WRAP_CONTENT, top = 12))
+            row.addView(side, lp(0, WRAP_CONTENT, 1.2f))
+            page.addView(row, lp(MATCH_PARENT, 0, 1f))
+        } else {
+            val middle = column(Gravity.CENTER).apply { setPadding(dp(24), 0, dp(24), 0) }
+            middle.addView(orbView, lp(orbSize, orbSize))
+            middle.addView(liveTimer, lp(MATCH_PARENT, WRAP_CONTENT, top = 6))
+            middle.addView(liveStatus, lp(MATCH_PARENT, WRAP_CONTENT, top = 4))
+            middle.addView(liveCaption, lp(MATCH_PARENT, WRAP_CONTENT, top = 12))
+            page.addView(middle, lp(MATCH_PARENT, 0, 1f))
+            controls.setPadding(dp(24), dp(12), dp(24), dp(28))
+            page.addView(controls, lp(MATCH_PARENT, WRAP_CONTENT))
+        }
+
+        // On a short screen (landscape, split screen) the page scrolls instead of being cut off.
+        val scroller = ScrollView(this).apply {
+            isFillViewport = true
+            addView(page, ViewGroup.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        }
+        root.addView(scroller, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+    }
+
+    /** Starts a call: opens the microphone, asking for the permission first if it is needed. */
+    private fun startCall() {
+        if (Call.active) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            startMic() // the call begins in renderLive, once the microphone is open
+        } else {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQUEST_MICROPHONE)
+        }
+    }
+
+    /** While muted the microphone is closed, so nothing is heard; the call and conversation go on. */
+    private fun toggleMute() {
+        if (!Call.active) return
+        if (Conversation.micOn) {
+            Call.muted = true
+            Conversation.stopMic()
+        } else {
+            startMic()
+        }
+        render()
+    }
+
+    /** Ends the call: no more listening, no more reply, and the conversation is forgotten. */
+    private fun endCall() {
+        Call.end()
+        Conversation.stopMic()
+        if (Conversation.status == Conversation.Status.THINKING || Conversation.status == Conversation.Status.SPEAKING) {
+            Conversation.stopSpeaking()
+        }
+        Conversation.newConversation()
+        render()
+    }
+
+    private fun renderLive() {
+        val orbView = orb ?: return
+        // An open microphone is a call, however it was opened (here, or on the chat screen).
+        if (Conversation.micOn && !Call.active) {
+            Call.begin()
+            Conversation.greet() // in a new conversation the model speaks first
+        }
+        val inCall = Call.active
+        val status = Conversation.status
+        val muted = inCall && !Conversation.micOn
+        val replying = status == Conversation.Status.THINKING || status == Conversation.Status.SPEAKING
+
+        orbView.mode = when (status) {
+            Conversation.Status.THINKING -> OrbView.Mode.THINKING
+            Conversation.Status.SPEAKING -> OrbView.Mode.SPEAKING
+            Conversation.Status.HEARING -> OrbView.Mode.HEARING
+            Conversation.Status.LISTENING -> OrbView.Mode.LISTENING
+            Conversation.Status.IDLE -> OrbView.Mode.OFF
+        }
+        orbView.contentDescription = when {
+            !inCall -> "Start call"
+            muted -> "Unmute microphone"
+            else -> "Mute microphone"
+        }
+
+        liveTimer?.apply {
+            removeCallbacks(tick)
+            visibility = if (inCall) View.VISIBLE else View.INVISIBLE
+            if (inCall) tick.run()
+        }
+        liveStatus?.text = when {
+            replying -> status.label
+            muted -> "Muted"
+            inCall -> status.label
+            else -> ""
+        }
+
+        // The caption: the user's words while they speak; otherwise the end of the latest reply.
+        val last = Conversation.bubbles.lastOrNull()
+        val lastUser = Conversation.bubbles.lastOrNull { it.fromUser }
+        var quiet = true // in the muted colour
+        val words = when {
+            Conversation.partial.isNotBlank() -> Conversation.partial
+            !inCall && !replying && micDenied -> "The microphone permission is needed for a call. You can still type on the chat screen."
+            !inCall && !replying && Call.lastMs >= 0 && last == null ->
+                "Call ended after ${Call.clock(Call.lastMs)}. Start another whenever you like."
+            !inCall && !replying && last == null -> "Start a call and just talk."
+            last == null -> if (muted) "You're muted. It can't hear you." else "You're in a call. Just talk; it answers when you pause, and you can talk over it."
+            // A reply with no text yet is still being prepared: keep showing what was asked.
+            !last.fromUser && last.text.isEmpty() -> lastUser?.text ?: "•  •  •"
+            else -> {
+                quiet = last.fromUser
+                last.text
+            }
+        }
+        liveCaption?.let { caption ->
+            val shown = tail(caption, words)
+            if (caption.text.toString() != shown) caption.text = shown
+            caption.setTextColor(color(if (quiet) R.color.muted else R.color.text))
+        }
+
+        callButton?.visibility = if (inCall) View.GONE else View.VISIBLE
+        muteButton?.visibility = if (inCall) View.VISIBLE else View.GONE
+        hangUpButton?.visibility = if (inCall) View.VISIBLE else View.GONE
+        muteButton?.apply {
+            text = if (muted) "Unmute" else "Mute"
+            setTextColor(color(if (muted) R.color.bg else R.color.text))
+            background = pill(if (muted) R.color.text else R.color.panel_high, 29)
+        }
+    }
+
+    /** The last lines of [text] that fit the caption, so that a long reply shows its newest words. */
+    private fun tail(caption: TextView, text: String): String {
+        val width = caption.width - caption.paddingLeft - caption.paddingRight
+        if (width <= 0 || text.length < 40) return text
+        val layout = android.text.StaticLayout.Builder.obtain(text, 0, text.length, caption.paint, width)
+            .setLineSpacing(0f, 1.2f)
+            .build()
+        val keep = caption.maxLines
+        if (layout.lineCount <= keep) return text
+        // The first kept line gives up its first word to the "…" that says there was more.
+        val from = layout.getLineStart(layout.lineCount - keep)
+        val space = text.indexOf(' ', from)
+        return "… " + text.substring(if (space in from until layout.getLineEnd(layout.lineCount - keep)) space + 1 else from)
+    }
+
     private companion object {
+        const val LIVE = "live"
+        const val CHAT = "chat"
+        const val PREF_SCREEN = "screen"
+        const val PREF_VOICE = "voice"
+        const val CAPTION_LINES = 4
         const val REQUEST_MICROPHONE = 1
         const val REQUEST_NOTIFICATIONS = 2
     }

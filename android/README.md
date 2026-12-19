@@ -5,7 +5,7 @@ with adapters to the three Android runtimes:
 
 | | Runtime | Where |
 |---|---|---|
-| `asr/` Moonshine Tiny streaming | Maven `ai.moonshine:moonshine-voice:0.1.6` | `MoonshineRecognizer` |
+| `asr/` Moonshine Small streaming | Maven `ai.moonshine:moonshine-voice:0.1.6` | `MoonshineRecognizer` |
 | `llm/` Llama 3.2 1B Q4_K_M | llama.cpp tag `b13465`, built by the NDK into `libchopstick_llama.so` | `LlamaReasoner` + `src/main/cpp/` |
 | `tts/` Phonon 31m q8 | `libptts_ffi.so` (CPU), built from [xn-ptts](https://github.com/gradium-ai/xn-ptts) with Rust | `PhononSpeaker` |
 
@@ -74,7 +74,7 @@ android { defaultConfig { ndk { abiFilters += "arm64-v8a" } } }
 
 ## Model files
 
-The model is about 930 MB, too large for an APK. Put the repo's `config.json`, `asr/`, `llm/`
+The model is about 1 GB, too large for an APK. Put the repo's `config.json`, `asr/`, `llm/`
 and `tts/` in one directory of app storage and pass that directory:
 
 ```
@@ -104,7 +104,7 @@ runtimes read real files by path, so the directory must be on the file system, n
 ```kotlin
 import ai.chopstick.android.ChopstickAndroid
 
-// Off the main thread: loading reads ~930 MB and warms the three networks up.
+// Off the main thread: loading reads ~1 GB and warms the three networks up.
 val model = ChopstickAndroid.load(File(context.filesDir, "chopstick"))
 
 // One utterance in, one spoken reply out. pcm: mono floats in [-1, 1] at any rate.
@@ -250,7 +250,14 @@ or copy the APK to the phone, open it from a file manager and allow "install unk
 that file manager when asked. A debug-signed build cannot replace a build signed with another
 key: uninstall the other one first.
 
-**First launch.** The app explains that the model (about 930 MB) has to be downloaded and
+**Slower phones.** The default recognizer, Moonshine Small, is more accurate than Tiny but
+several times heavier. Measured on a mid-range phone (Helio G85 class, 2 + 6 cores): a short
+question is recognized in step with the speaker, but a 23-second passage finished 8.5 s after the
+speaker did (Tiny: 0.01 s). To use Tiny there, put its files in `asr/` (from
+`python -m moonshine_voice.download --language en`) and set `"arch": "tiny-streaming"` in
+`config.json`.
+
+**First launch.** The app explains that the model (about 1 GB) has to be downloaded and
 fetches `config.json`, `asr/`, `llm/` and `tts/` from the public Hugging Face repo
 [`giddynaya/Chopstick-v1`](https://huggingface.co/giddynaya/Chopstick-v1) into its private
 storage (`files/model`), with a progress bar (MB done / total, speed, current file). The file
@@ -325,8 +332,30 @@ Done on macOS arm64 (JBR 21, Gradle 8.13, AGP 8.13.0, Kotlin 2.2.20, NDK 29.0.14
 - `scripts/build_ptts.sh` produced `chopstick/src/main/jniLibs/arm64-v8a/libptts_ffi.so`
   (9.4 MB, xn-ptts commit 0fbffa0); the AAR contains both libraries.
 
-**Run on an emulator, not on a phone** (arm64-v8a Android 16 / API 36 system image on an Apple
-silicon Mac, 4 GB RAM, 6 cores, headless, the real 930 MB of model files in app storage):
+**Run on a phone** (realme C75, model RMX3941: MediaTek MT6769 with 2 + 6 cores, 8 GB of
+memory, Android 14; the demo app, with Moonshine Tiny unless noted):
+
+- Language model: about 6 tokens/s with 2, 4 or 6 threads (6.7 at best), so it is limited by
+  memory speed, not cores. The reply is therefore written on two threads, which leaves the voice
+  at 1.2–1.3x real time while the reply is being written (0.8x with four). Alone, the voice runs
+  at 2.0x real time.
+- First audio 2.0–2.7 s after a typed question. The app starts in about 18 s with the model
+  already downloaded.
+- Microphone: with nothing playing, a 21-second passage played at the phone was transcribed
+  almost word for word. In voice-call mode the phone's echo canceller removed the reply from the
+  microphone but also flattened anyone talking over it; with the reply played as media the echo
+  is still removed and the talker comes through, which is what the app does.
+- Talking over a reply stops it about 0.5 s after the talker starts (`turn.barge_in_level`),
+  both while the reply is being written and after its text is finished; a reply played in
+  silence did not interrupt itself. Words spoken over the reply are still recognized poorly.
+- Moonshine Small against Tiny on the same recordings: a 2.5-second question took 397 ms per
+  recognition pass (Tiny 81 ms) and kept up; a 23-second passage took 1.6 s per pass (Tiny
+  0.25 s) and finished 8.5 s after the audio ended (Tiny 0.01 s).
+- The talk-over and microphone tests used speech played from a computer's speakers, not a person
+  at the phone. Battery use and heat were not measured.
+
+**Run on an emulator** (arm64-v8a Android 16 / API 36 system image on an Apple
+silicon Mac, 4 GB RAM, 6 cores, headless, the real 930 MB (with Moonshine Tiny, the recognizer at the time) of model files in app storage):
 `am instrument` ran `CoreOnDeviceTest` (2) and `SmokeTest` (1), all passed.
 
 - Load: Moonshine 0.2 s, Llama 2.4 s (with warm-up), Phonon 0.6 s.
@@ -343,7 +372,7 @@ silicon Mac, 4 GB RAM, 6 cores, headless, the real 930 MB of model files in app 
 
 **Not verified**
 
-- No physical phone was used. The timings above are from a virtualized Apple silicon CPU and
+- The emulator timings above are from a virtualized Apple silicon CPU and
   say nothing about a phone. Memory use, thermal behaviour and battery were not measured.
 - `sample/AudioIo.kt` (AudioRecord, AcousticEchoCanceler, AudioTrack) compiles but was never
   run: the emulator had no audio. Echo cancellation quality depends on the device.

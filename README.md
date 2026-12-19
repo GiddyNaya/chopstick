@@ -20,9 +20,10 @@ pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
 chopstick-web
 ```
 
-Open http://127.0.0.1:8000, click the microphone and talk. It answers when you pause, and you can
-talk over it to interrupt. Everything runs on your own machine; the first start downloads the
-weights (929 MB) from
+Open http://127.0.0.1:8000 and press "Start call". It greets you, answers when you pause, and you
+can talk over it to interrupt; "End call" ends the conversation. The "Chat" button shows the
+written conversation and a text box. Everything runs on your own machine; the first start downloads the
+weights (about 1 GB) from
 [huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1), where you
 can also hear all 42 voices.
 
@@ -35,7 +36,7 @@ networks run as one streaming pipeline:
 
 | Stage | Network | Size |
 |---|---|---|
-| Speech → text, voice activity | Moonshine Tiny (streaming), 8-bit | 45 MB |
+| Speech → text, voice activity | Moonshine Small (streaming), 8-bit | 142 MB |
 | Turn detection | adaptive, rule-based, on Moonshine's output | no weights |
 | Reasoning | Llama 3.2 1B Instruct, Q4_K_M | 808 MB |
 | Text → speech | Gradium Phonon 31m, q8, with 42 English voices | 75 MB |
@@ -75,7 +76,8 @@ with model.stream() as stream:
 ```
 
 Other events are `speech_start`, `partial` (live transcript), `text` (reply text as written) and
-`done` (with timings). Any number of streams can be open on one loaded model.
+`done` (with timings and how full the language model's context window is). `stream.say("Hello!")`
+makes the model speak a line of its own first, such as a greeting. Any number of streams can be open on one loaded model.
 
 `model.voices` lists the 42 voices; pass one as `voice=` to `generate` or `stream`, or set
 `stream.voice` mid-conversation. Anything in `config.json` can be overridden at load time:
@@ -85,7 +87,7 @@ model = Chopstick.from_pretrained(
     llm__n_gpu_layers=0,                 # CPU only
     llm__system_prompt="You are a cooking assistant. Answer in one or two spoken sentences.",
     tts__voice="Zoey",
-    turn__hold_complete=0.8,             # wait longer after a finished sentence
+    turn__hold_complete=1.5,             # wait longer after a finished sentence
 )
 ```
 
@@ -101,7 +103,7 @@ port has its own guide with setup, usage and exactly what was tested.
 |---|---|---|
 | Language | Swift package | Kotlin library (`.aar`) with a C++ bridge |
 | Unit tests | 12 pass | 22 pass |
-| Run with the real networks | on a Mac (Apple silicon) | on an arm64 Android emulator |
+| Run with the real networks | on a Mac (Apple silicon) | on a phone: realme C75 (RMX3941), Android 14 |
 
 ## Speed
 
@@ -114,8 +116,22 @@ user stops talking.
 | Live stream, after a statement | 740–1000 ms | 870–1250 ms |
 | LLM | ~165 tokens/s | ~70 tokens/s |
 
-Peak memory with everything loaded is about 1.3 GB. These are laptop measurements; the model has
-not been benchmarked on a phone.
+Peak memory with everything loaded is about 1.5 GB.
+
+On a phone it is slower. Measured with the Android demo app on a realme C75 (RMX3941: MediaTek
+MT6769, 2 + 6 cores, 8 GB of memory, Android 14):
+
+| | realme C75 |
+|---|---|
+| Language model | about 6 tokens/s, whatever the thread count |
+| Voice | 2.0x real time alone, 1.2–1.3x while the reply is still being written |
+| First audio after a typed question | 2.0–2.7 s |
+| A reply stops after you start talking over it | about 0.5 s |
+| App start with the model already downloaded | about 18 s |
+
+Short questions are recognized in step with the speaker. Long speech is not: Moonshine Small
+finished a 23-second passage 8.5 s after the speaker did on this phone. See
+[`android/README.md`](android/README.md) for the details and for switching to Moonshine Tiny.
 
 ## Limitations
 

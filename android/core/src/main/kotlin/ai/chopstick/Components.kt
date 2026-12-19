@@ -40,6 +40,9 @@ interface RecognizerStream {
 
 /** Text to text. */
 interface Reasoner {
+    /** Tokens in the context window after the last reply (prompt plus reply); 0 if unknown. */
+    val contextTokens: Int get() = 0
+
     /** The prompt for one turn: system prompt, the last turns of `history`, the user's text. */
     fun messages(history: List<ChatMessage>, userText: String): List<ChatMessage>
 
@@ -73,7 +76,11 @@ abstract class SerializedReasoner(val cfg: LlmConfig) : Reasoner {
     override fun messages(history: List<ChatMessage>, userText: String): List<ChatMessage> {
         val keep = cfg.maxHistoryTurns * 2
         val out = ArrayList<ChatMessage>(keep + 2)
-        out.add(ChatMessage("system", cfg.systemPrompt))
+        // Asked about itself, the model is handed the facts for this turn only. They go at the
+        // end of the system prompt, so the cached prompt before them is still reused.
+        val asked = cfg.about.isNotEmpty() && ABOUT_QUESTION.containsMatchIn(userText)
+        val system = if (asked) "${cfg.systemPrompt} Facts about you, for this answer: ${cfg.about}" else cfg.systemPrompt
+        out.add(ChatMessage("system", system))
         // Python's history[-keep:]; with keep == 0 that slice is the whole list.
         out.addAll(if (keep == 0) history else history.takeLast(keep))
         out.add(ChatMessage("user", userText))

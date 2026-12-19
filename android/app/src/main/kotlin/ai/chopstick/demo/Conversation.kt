@@ -24,6 +24,7 @@ import android.util.Log
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import kotlin.math.roundToInt
 import kotlin.concurrent.thread
 import kotlin.math.min
 
@@ -41,6 +42,17 @@ import kotlin.math.min
 object Conversation {
     private const val TAG = ModelDownloader.TAG
     private const val DEFAULT_VOICE = "Brooklyn"
+    // One is picked at random for each call; %s is the speaker's name.
+    private val GREETINGS = listOf(
+        "Hi, I'm %s. What would you like to talk about?",
+        "Hello, %s here. What's on your mind?",
+        "Hey there, this is %s. How can I help you today?",
+        "Hi, it's %s. What can I do for you?",
+        "Hello! I'm %s. What are we talking about today?",
+        "Hey, %s speaking. What would you like to know?",
+        "Hi there, I'm %s. Ask me anything.",
+        "Good to hear from you. I'm %s. What's up?",
+    )
 
     enum class Phase { NOT_LOADED, LOADING, READY, FAILED }
 
@@ -76,6 +88,10 @@ object Conversation {
     private val listeners = CopyOnWriteArraySet<() -> Unit>()
     private var model: Chopstick? = null
     private var stream: ChopstickStream? = null
+
+    /** How full the language model's context window is, 0..100; 0 before the first reply. */
+    var contextPercent = 0
+        private set
 
     private var reply: Bubble? = null // the bubble the reply in progress is written into
     private val held = StringBuilder() // the reply's text so far; shown once it is audible
@@ -149,6 +165,14 @@ object Conversation {
         stream?.sendText(t)
     }
 
+    /** The model opens the conversation. Does nothing once something has been said. */
+    fun greet() {
+        if (bubbles.isNotEmpty() || responding) return
+        Log.i(TAG, "greeting")
+        // Introduces itself by the speaker's name; the unnamed default voice is "Chopstick".
+        stream?.say(GREETINGS.random().format(if (voice == "default") "Chopstick" else voice))
+    }
+
     /** Cut the reply in progress off. */
     fun stopSpeaking() {
         Log.i(TAG, "stop speaking")
@@ -159,6 +183,7 @@ object Conversation {
     fun newConversation() {
         Log.i(TAG, "new conversation")
         stream?.reset()
+        contextPercent = 0
         bubbles.clear()
         reply = null
         partial = ""
@@ -232,14 +257,22 @@ object Conversation {
             }
             ChopstickEvent.TEXT -> {
                 val bubble = reply ?: Bubble(false, "").also {
+                    // A reply with no user turn before it: the model speaking first.
                     reply = it
                     bubbles.add(it)
+                    held.setLength(0)
+                    audible = false
+                    responding = true
+                    status = Status.THINKING
                 }
                 held.append(event.text)
                 if (audible) bubble.text = held.toString()
             }
             ChopstickEvent.INTERRUPTED -> Log.i(TAG, "interrupted")
             ChopstickEvent.DONE -> {
+                if (event.contextTokens > 0 && event.contextLimit > 0) {
+                    contextPercent = (event.contextTokens * 100.0 / event.contextLimit).roundToInt().coerceIn(1, 100)
+                }
                 val rate = model?.outputSampleRate ?: 24000
                 Log.i(
                     TAG,

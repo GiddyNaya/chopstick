@@ -4,13 +4,17 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Chopstick v1</title>
-    <link rel="stylesheet" href="/static/style.css" />
+    <link rel="stylesheet" href="/static/style.css?v=4" />
   </head>
-  <body>
+  <body class="live">
     <main>
       <header>
         <h1>Chopstick v1</h1>
-        <span id="status" class="status" data-state="connecting">Connecting</span>
+        <span class="head">
+          <span id="context" class="context" title="How much of the language model's context window this conversation fills">Context 0%</span>
+          <span id="status" class="status" data-state="connecting">Connecting</span>
+          <button type="button" id="mode" class="pill" aria-label="Switch between live and chat">Chat</button>
+        </span>
       </header>
 
       <section class="stage">
@@ -27,8 +31,15 @@
             />
           </svg>
         </button>
+        <p id="timer" class="timer" aria-live="off"></p>
         <p id="hint" class="hint">Loading the model…</p>
         <p id="caption" class="caption" aria-live="polite"></p>
+        <p id="said" class="said" aria-live="polite"></p>
+        <div class="callbar">
+          <button type="button" id="call" class="callbtn start" disabled>Start call</button>
+          <button type="button" id="mute" class="callbtn quiet" aria-pressed="false">Mute</button>
+          <button type="button" id="hangup" class="callbtn end">End call</button>
+        </div>
       </section>
 
       <section id="log" class="log" aria-label="Conversation"></section>
@@ -51,7 +62,7 @@
           Let me interrupt while it speaks
         </label>
         <label class="voice">
-          Voice
+          Speaker
           <select id="voice" disabled>
             <option value="">Default</option>
           </select>
@@ -63,6 +74,6 @@
         </span>
       </footer>
     </main>
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=7"></script>
   </body>
 </html>

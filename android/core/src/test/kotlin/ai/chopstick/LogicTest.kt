@@ -96,7 +96,7 @@ class LogicTest {
             """
             {
               "model_type": "chopstick", "version": "1", "language": "en",
-              "asr": {"path": "asr", "arch": "tiny-streaming", "update_interval": 0.1,
+              "asr": {"path": "asr", "arch": "small-streaming", "update_interval": 0.1,
                       "vad_window": 0.5, "vad_threshold": null},
               "turn": {"hold_question": 0.0, "hold_complete": 0.6, "hold_neutral": 0.75,
                        "hold_incomplete": 1.5, "min_words": 1, "barge_in_min_chars": 4, "min_heard": 0.6},
@@ -109,7 +109,7 @@ class LogicTest {
             }
             """,
         )
-        assertEquals("tiny-streaming", cfg.asr.arch)
+        assertEquals("small-streaming", cfg.asr.arch)
         assertEquals(0.1, cfg.asr.updateInterval, 0.0)
         assertNull(cfg.asr.vadThreshold)
         assertEquals(1.5, cfg.turn.holdIncomplete, 0.0)

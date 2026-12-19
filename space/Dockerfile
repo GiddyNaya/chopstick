@@ -25,7 +25,7 @@ RUN pip install --no-cache-dir --user --prefer-binary \
         --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu \
         "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick@${CHOPSTICK_REF}"
 
-# The weights: config.json and the three networks, about 930 MB.
+# The weights: config.json and the three networks, about 1 GB.
 RUN python -c "from huggingface_hub import snapshot_download; \
 snapshot_download('giddynaya/Chopstick-v1', allow_patterns=['config.json', 'asr/*', 'llm/*', 'tts/*'])"
 

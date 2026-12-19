@@ -12,7 +12,7 @@ import Foundation
 ///     stream.send(chunk, sampleRate: 16_000)
 ///
 /// Inside, three quantized networks run as one streaming pipeline:
-/// Moonshine Tiny (speech to text, VAD) -> adaptive turn detection
+/// Moonshine Small (speech to text, VAD) -> adaptive turn detection
 /// -> Llama 3.2 1B (reasoning) -> Phonon 31m (text to speech).
 public final class Chopstick: @unchecked Sendable {
     public let config: ChopstickConfig
@@ -57,7 +57,13 @@ public final class Chopstick: @unchecked Sendable {
     /// The prompt for one turn: system prompt, recent history, the new user text.
     public func messages(history: [ChatMessage], userText: String) -> [ChatMessage] {
         let keep = config.llm.maxHistoryTurns * 2
-        return [ChatMessage(role: "system", content: config.llm.systemPrompt)]
+        // Asked about itself, the model is handed the facts for this turn only. They go at
+        // the end of the system prompt, so the cached prompt before them is still reused.
+        var system = config.llm.systemPrompt
+        let asked = !config.llm.about.isEmpty && userText.range(
+            of: ChopstickConfig.aboutQuestion, options: [.regularExpression, .caseInsensitive]) != nil
+        if asked { system += " Facts about you, for this answer: " + config.llm.about }
+        return [ChatMessage(role: "system", content: system)]
             + history.suffix(keep)
             + [ChatMessage(role: "user", content: userText)]
     }

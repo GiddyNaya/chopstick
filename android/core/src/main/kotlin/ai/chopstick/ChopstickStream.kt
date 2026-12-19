@@ -25,6 +25,12 @@ class ChopstickEvent(
     val text: String = "",
     val data: Map<String, Any?> = emptyMap(),
 ) {
+    /** For `done`: tokens in the language model's context window, 0 if the reply used none. */
+    val contextTokens: Int get() = data["context_tokens"] as? Int ?: 0
+
+    /** For `done`: the size of the context window in tokens. */
+    val contextLimit: Int get() = data["context_limit"] as? Int ?: 0
+
     /** For `done`: whether the reply was cut off. */
     val interrupted: Boolean get() = data["interrupted"] == true
 
@@ -163,6 +169,15 @@ class ChopstickStream internal constructor(
         }
     }
 
+    /**
+     * Speak [text] as the model's own turn, without anything from the user first: a greeting
+     * when a conversation starts, for example. It goes into the history as something the model
+     * said and can be talked over. Ignored while a turn is in progress.
+     */
+    fun say(text: String) {
+        events.put(BrainEvent("say", text.trim()))
+    }
+
     /** Skip speech recognition and treat [text] as a finished user turn. */
     fun sendText(text: String) {
         events.put(BrainEvent("text", text))
@@ -287,6 +302,12 @@ class ChopstickStream internal constructor(
                     deadline = null
                     beginResponse(event.text, clock.now())
                 }
+                "say" -> {
+                    // Never over a turn in progress.
+                    if (!responding && pending.isEmpty() && event.text.isNotEmpty()) {
+                        beginResponse("", clock.now(), say = event.text)
+                    }
+                }
                 AsrEvent.STARTED -> {
                     deadline = null // the user is talking again: keep the turn open
                     emit(ChopstickEvent(ChopstickEvent.SPEECH_START))
@@ -328,23 +349,26 @@ class ChopstickStream internal constructor(
         }
     }
 
-    private fun beginResponse(turnText: String, spokeUntil: Double) {
+    private fun beginResponse(turnText: String, spokeUntil: Double, say: String = "") {
         stopResponse()
-        var text = turnText
-        if (carry.isNotEmpty()) {
-            text = "$carry $text"
-            carry = ""
+        var text = ""
+        if (say.isEmpty()) { // otherwise it is the model's own line: there is no user turn
+            text = turnText
+            if (carry.isNotEmpty()) {
+                text = "$carry $text"
+                carry = ""
+            }
+            text = text.trim()
+            if (text.isEmpty()) return
+            emit(ChopstickEvent(ChopstickEvent.USER, text = text))
         }
-        text = text.trim()
-        if (text.isEmpty()) return
-        emit(ChopstickEvent(ChopstickEvent.USER, text = text))
         val flag = AtomicBoolean(false)
         cancel = flag
         val told = AtomicBoolean(false)
         announced = told
         responding = true
         val committed = clock.now()
-        response = Thread({ respond(text, spokeUntil, committed, flag, told) }, "chopstick-reply").apply {
+        response = Thread({ respond(text, spokeUntil, committed, flag, told, say) }, "chopstick-reply").apply {
             isDaemon = true
             start()
         }
@@ -356,6 +380,7 @@ class ChopstickStream internal constructor(
         committed: Double,
         cancel: AtomicBoolean,
         announced: AtomicBoolean,
+        say: String,
     ) {
         val llm = model.llm
         val tts = model.tts
@@ -405,12 +430,14 @@ class ChopstickStream internal constructor(
         val chunker = SpeechChunker(ttsCfg.firstChunkMinChars, ttsCfg.chunkMaxChars)
         val written = StringBuilder()
         try {
-            llm.stream(llm.messages(history, userText), cancel, null) { delta ->
+            val onDelta = { delta: String ->
                 marks.putIfAbsent("first_token", clock.now())
                 written.append(delta)
                 emit(ChopstickEvent(ChopstickEvent.TEXT, text = delta))
                 for (chunk in chunker.push(delta)) chunks.put(chunk)
             }
+            // A line to say as given skips the language model.
+            if (say.isNotEmpty()) onDelta(say) else llm.stream(llm.messages(history, userText), cancel, null, onDelta)
             if (!cancel.get()) {
                 for (chunk in chunker.flush()) chunks.put(chunk)
             }
@@ -439,10 +466,10 @@ class ChopstickStream internal constructor(
         reply = reply.trim()
         if (reply.isNotEmpty()) {
             synchronized(historyLock) {
-                turns.add(ChatMessage("user", userText))
+                if (userText.isNotEmpty()) turns.add(ChatMessage("user", userText))
                 turns.add(ChatMessage("assistant", reply))
             }
-        } else {
+        } else if (userText.isNotEmpty()) {
             // Cut off before it was heard: the user was still mid-thought, so what they said
             // belongs to their next turn.
             carry = userText
@@ -458,6 +485,10 @@ class ChopstickStream internal constructor(
                 text = reply,
                 data = mapOf(
                     "interrupted" to interrupted,
+                    // How much of the language model's context window the conversation fills;
+                    // 0 tokens for a line spoken as given, which uses none.
+                    "context_tokens" to (if (say.isEmpty()) llm.contextTokens else 0),
+                    "context_limit" to cfg.llm.nCtx,
                     // Milliseconds after the user stopped talking.
                     "timings_ms" to mapOf(
                         "turn_end" to ((committed - spokeUntil) * 1000).roundToInt(),

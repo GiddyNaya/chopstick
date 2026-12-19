@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import re
 import threading
 from pathlib import Path
 from typing import Iterator
 
-from .config import LlmConfig
+from .config import ABOUT_QUESTION, LlmConfig
 
 
 class Reasoner:
@@ -17,6 +18,7 @@ class Reasoner:
         if not path.exists():
             raise FileNotFoundError(f"{path} is missing. Run: python scripts/build_model.py")
         self.cfg = cfg
+        self.context_tokens = 0  # tokens in the context window after the last reply
         # llama.cpp runs one generation at a time per context. Replies take a
         # fraction of a second to write, so concurrent conversations queue here.
         self._busy = threading.Lock()
@@ -31,8 +33,13 @@ class Reasoner:
 
     def messages(self, history: list[dict], user_text: str) -> list[dict]:
         keep = self.cfg.max_history_turns * 2
+        system = self.cfg.system_prompt
+        # Asked about itself, the model is handed the facts for this turn only. They go at
+        # the end of the system prompt, so the cached prompt before them is still reused.
+        if self.cfg.about and re.search(ABOUT_QUESTION, user_text, re.IGNORECASE):
+            system = f"{system} Facts about you, for this answer: {self.cfg.about}"
         return [
-            {"role": "system", "content": self.cfg.system_prompt},
+            {"role": "system", "content": system},
             *history[-keep:],
             {"role": "user", "content": user_text},
         ]
@@ -55,6 +62,8 @@ class Reasoner:
                 return  # gave up waiting for another conversation's reply
         try:
             yield from self._generate(messages, cancel, max_tokens)
+            # How full the context window is after this reply: prompt plus reply.
+            self.context_tokens = self._llm.n_tokens
         finally:
             self._busy.release()
 

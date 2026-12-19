@@ -1,6 +1,13 @@
 // Chopstick v1 web demo: microphone -> WebSocket -> model -> WebSocket -> speakers.
 
 const $ = (id) => document.getElementById(id);
+
+// A browser can pair this script with a page it cached from an older version of the
+// demo. That page lacks elements this script needs: fetch the current one and reload.
+if (!$("mode") || !$("hangup") || !$("context")) {
+  fetch(location.href, { cache: "reload" }).finally(() => location.reload());
+  throw new Error("Reloading: the cached page was out of date.");
+}
 const el = {
   status: $("status"),
   mic: $("mic"),
@@ -14,7 +21,40 @@ const el = {
   voice: $("voice"),
   stop: $("stop"),
   reset: $("reset"),
+  mode: $("mode"),
+  said: $("said"),
+  timer: $("timer"),
+  call: $("call"),
+  mute: $("mute"),
+  hangup: $("hangup"),
+  context: $("context"),
 };
+
+// How much of the language model's context window the conversation fills.
+function showContext(used) {
+  const percent = used ? Math.max(1, Math.min(100, Math.round((used.tokens / used.limit) * 100))) : 0;
+  el.context.textContent = `Context ${percent}%`;
+  el.context.dataset.full = String(percent >= 80);
+}
+
+// Two screens over one conversation. "live" is hands-free, like a call: a large
+// orb that shows who is talking and the last thing said. "chat" adds the written
+// conversation and the text box. The choice is remembered.
+let mode = "live";
+try {
+  mode = localStorage.getItem("chopstick-mode") || "live";
+} catch {}
+
+function setMode(next) {
+  mode = next === "chat" ? "chat" : "live";
+  document.body.classList.toggle("live", mode === "live");
+  el.mode.textContent = mode === "live" ? "Chat" : "Live";
+  el.mode.title = mode === "live" ? "Show the written conversation" : "Back to the hands-free screen";
+  try {
+    localStorage.setItem("chopstick-mode", mode);
+  } catch {}
+  if (mode === "chat") scrollDown();
+}
 
 const LABELS = {
   connecting: "Connecting",
@@ -117,7 +157,7 @@ function onMicBlock(block) {
 
   if (!socket || socket.readyState !== WebSocket.OPEN) return;
   // With interrupting switched off, the model hears silence while it talks.
-  const deaf = !el.bargein.checked && (replying || isSpeaking());
+  const deaf = muted || (!el.bargein.checked && (replying || isSpeaking()));
   socket.send(deaf ? new Float32Array(block.length) : block);
 }
 
@@ -136,6 +176,8 @@ function connect() {
     stopMic();
     dropAudio();
     micOn = false;
+    clearInterval(ticker);
+    document.body.dataset.call = "off";
     el.mic.setAttribute("aria-pressed", "false");
     el.status.dataset.state = "error";
     el.status.textContent = LABELS.error;
@@ -147,10 +189,10 @@ function onEvent(event) {
   switch (event.type) {
     case "ready":
       outputRate = event.output_sample_rate;
-      listVoices(event.voices || []);
+      listVoices(event.voices || [], event.voice || "");
       $("voices-link").hidden = !event.voices_page; // sample clips exist only in a source checkout
       setEnabled(true);
-      el.hint.textContent = "Click the microphone and start talking.";
+      el.hint.textContent = "Start a call and just talk.";
       if (event.notice) el.hint.textContent += " " + event.notice;
       break;
     case "closed":
@@ -162,11 +204,13 @@ function onEvent(event) {
       break;
     case "partial":
       el.caption.textContent = event.text;
+      el.said.textContent = "";
       break;
     case "user":
       hearing = false;
       replying = true;
       el.caption.textContent = "";
+      el.said.textContent = "";
       addTurn("user", event.text);
       reply = startReply();
       break;
@@ -179,6 +223,7 @@ function onEvent(event) {
       dropAudio();
       break;
     case "done": {
+      if (event.context) showContext(event.context);
       replying = false;
       hearing = false;
       if (!event.text) {
@@ -239,7 +284,8 @@ function paint(bubble) {
   if (!bubble.revealed) return;
   bubble.turn.firstChild.textContent = bubble.text;
   bubble.turn.lastChild.textContent = bubble.meta;
-  scrollDown();
+  if (bubble === reply) el.said.textContent = bubble.text.trim(); // the live screen's caption
+  if (mode === "chat") scrollDown();
 }
 
 function discard(bubble) {
@@ -252,7 +298,7 @@ function scrollDown() {
 }
 
 function setEnabled(on) {
-  for (const control of [el.mic, el.text, el.send, el.reset, el.voice]) control.disabled = !on;
+  for (const control of [el.mic, el.call, el.text, el.send, el.reset, el.voice]) control.disabled = !on;
 }
 
 const GROUPS = {
@@ -261,7 +307,7 @@ const GROUPS = {
   characters: "Characters",
 };
 
-function listVoices(voices) {
+function listVoices(voices, current) {
   const groups = new Map();
   for (const voice of voices) {
     const label = GROUPS[voice.locale] || voice.locale;
@@ -276,11 +322,27 @@ function listVoices(voices) {
     option.title = voice.description || "";
     groups.get(label).append(option);
   }
-  el.voice.replaceChildren(el.voice.firstElementChild, ...groups.values());
+  // "Default" is the model's unnamed voice: offered only when the demo starts in it.
+  const named = voices.some((voice) => voice.name === current);
+  el.voice.replaceChildren(...(named ? [] : [el.voice.firstElementChild]), ...groups.values());
+  el.voice.value = named ? current : "";
+
+  // The speaker chosen last time, if this model still has it.
+  let saved = null;
+  try {
+    saved = localStorage.getItem("chopstick-voice");
+  } catch {}
+  if (saved && saved !== el.voice.value && voices.some((voice) => voice.name === saved)) {
+    el.voice.value = saved;
+    socket.send(JSON.stringify({ type: "voice", name: saved }));
+  }
 }
 
 el.voice.addEventListener("change", () => {
   socket.send(JSON.stringify({ type: "voice", name: el.voice.value }));
+  try {
+    localStorage.setItem("chopstick-voice", el.voice.value);
+  } catch {}
 });
 
 function render() {
@@ -292,28 +354,101 @@ function render() {
   else if (micOn) state = "listening";
   el.status.dataset.state = state;
   el.status.textContent = LABELS[state];
+  document.body.dataset.state = state; // drives the orb on the live screen
+  document.body.dataset.call = micOn ? "on" : "off";
+  document.body.dataset.muted = String(muted);
+  el.mute.textContent = muted ? "Unmute" : "Mute";
+  el.mute.setAttribute("aria-pressed", String(muted));
   el.stop.disabled = !(replying || isSpeaking());
 }
 
-el.mic.addEventListener("click", async () => {
+// ----------------------------------------------------------------- calls
+//
+// A call is the microphone being open. Starting one opens it and you just talk;
+// ending one closes it, stops the reply and forgets the conversation. On the live
+// screen this is all there is; on the chat screen the microphone button starts a
+// call or pauses listening without ending the conversation.
+
+let muted = false;
+let callStarted = 0;
+let ticker = null;
+
+const clock = (ms) => {
+  const s = Math.floor(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+};
+
+async function startCall() {
   ensurePlayer(); // browsers only allow audio to start from a click
-  if (micOn) {
-    stopMic();
-    micOn = false;
-    el.hint.textContent = "Microphone off. Click to talk again.";
-  } else {
-    try {
-      await startMic();
-      micOn = true;
-      el.hint.textContent = "Just talk. It answers when you pause.";
-    } catch (error) {
-      el.hint.textContent =
-        error.name === "NotAllowedError"
-          ? "Microphone access was blocked. Allow it for this page, or type below."
-          : `Could not open the microphone (${error.message}). You can type below.`;
-    }
+  try {
+    await startMic();
+  } catch (error) {
+    el.hint.textContent =
+      error.name === "NotAllowedError"
+        ? "Microphone access was blocked. Allow it for this page, or switch to Chat and type."
+        : `Could not open the microphone (${error.message}). Switch to Chat to type.`;
+    return;
   }
-  el.mic.setAttribute("aria-pressed", String(micOn));
+  micOn = true;
+  muted = false;
+  callStarted = Date.now();
+  el.timer.textContent = "0:00";
+  clearInterval(ticker);
+  ticker = setInterval(() => (el.timer.textContent = clock(Date.now() - callStarted)), 1000);
+  el.hint.textContent = "You're in a call. Just talk; it answers when you pause, and you can talk over it.";
+  el.mic.setAttribute("aria-pressed", "true");
+  // A new conversation: the model speaks first.
+  if (!el.log.childElementCount) socket.send(JSON.stringify({ type: "greet" }));
+  render();
+}
+
+function closeMic() {
+  stopMic();
+  micOn = false;
+  muted = false;
+  clearInterval(ticker);
+  el.mic.setAttribute("aria-pressed", "false");
+}
+
+function forget() {
+  dropAudio();
+  socket.send(JSON.stringify({ type: "reset" }));
+  if (reply) discard(reply);
+  el.log.replaceChildren();
+  el.caption.textContent = "";
+  el.said.textContent = "";
+  showContext(null);
+  replying = false;
+  hearing = false;
+  reply = null;
+}
+
+// Hang up: stop listening, stop talking, forget the conversation.
+function endCall() {
+  const lasted = callStarted ? clock(Date.now() - callStarted) : "";
+  closeMic();
+  forget();
+  el.timer.textContent = "";
+  el.hint.textContent = lasted ? `Call ended after ${lasted}. Start another whenever you like.` : "Call ended.";
+  render();
+}
+
+el.call.addEventListener("click", startCall);
+el.hangup.addEventListener("click", endCall);
+el.mute.addEventListener("click", () => {
+  muted = !muted;
+  el.hint.textContent = muted ? "You're muted. It can't hear you." : "You're in a call. Just talk.";
+  render();
+});
+
+// The circle: starts a call, then mutes and unmutes. On the chat screen it is the
+// microphone button: it pauses listening and keeps the conversation.
+el.mic.addEventListener("click", async () => {
+  if (!micOn) return startCall();
+  if (mode === "live") return el.mute.click();
+  closeMic();
+  el.timer.textContent = "";
+  el.hint.textContent = "Microphone off. Click to talk again.";
   render();
 });
 
@@ -333,15 +468,11 @@ el.stop.addEventListener("click", () => {
 });
 
 el.reset.addEventListener("click", () => {
-  dropAudio();
-  socket.send(JSON.stringify({ type: "reset" }));
-  if (reply) discard(reply);
-  el.log.replaceChildren();
-  el.caption.textContent = "";
-  replying = false;
-  hearing = false;
-  reply = null;
+  forget();
   render();
 });
+
+el.mode.addEventListener("click", () => setMode(mode === "live" ? "chat" : "live"));
+setMode(mode);
 
 connect();

@@ -45,6 +45,8 @@ class LlamaReasoner(cfg: LlmConfig, modelDir: File) : SerializedReasoner(cfg) {
     /** Tokens in the KV cache after the last reply (for tests and diagnostics). */
     val cachedTokens: Int get() = LlamaJni.nativeCachedTokens(open())
 
+    override val contextTokens: Int get() = if (handle == 0L) 0 else cachedTokens
+
     /** The prompt llama.cpp is given for [messages], ending at the start of the reply. */
     fun prompt(messages: List<ChatMessage>): String {
         val roles = Array(messages.size) { messages[it].role.toByteArray(Charsets.UTF_8) }

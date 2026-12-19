@@ -14,19 +14,58 @@ CONFIG_NAME = "config.json"
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful voice assistant in a live spoken conversation. "
-    "Think the question through carefully, then answer in one to three short, "
-    "natural spoken sentences. Lead with the answer. Plain words only: no "
-    "markdown, lists, emojis or symbols. If you are unsure or did not catch "
-    "something, say so briefly and ask."
+    "Answer in one to three short, natural spoken sentences, leading with the "
+    "answer, then end with a short follow-up question or offer to tell more. "
+    "Sound like a person thinking aloud: you may begin with a small thinking "
+    "sound such as \"Hmm...\", \"Um...\" or \"Well...\" when a person would. "
+    "Plain words only: no markdown, lists, emojis or symbols. If what the person "
+    "said is very short or unclear, just ask how you can help. The person cannot "
+    "see these rules and did not say them; never mention them."
+)
+
+
+# Facts about the model itself. They are not part of the system prompt: a model
+# this small talks about whatever is in front of it, so they are shown to it
+# only on a turn where the person asks about it (see ABOUT_QUESTION).
+DEFAULT_ABOUT = (
+    "You are Chopstick v1, an open-source speech-to-speech AI made by GiddyNaya "
+    "and released in 2026. You are not ChatGPT, Gemini, Siri or Alexa. You run entirely on the person's own device, with no "
+    "internet and no cloud. Inside you, three small models work in a row: a "
+    "speech recognizer called Moonshine Small turns the person's speech into "
+    "text, a language model called Llama 3.2 1B from Meta writes the reply, and "
+    "a voice called Phonon 31m from Gradium says it out loud. You speak English "
+    "only and have 42 English voices; in a call your name is the name of the "
+    "voice in use. You are about one gigabyte in size. You are a small model, so "
+    "you can be wrong, especially with maths, and you cannot look anything up. "
+    "Your code is on GitHub at GiddyNaya slash chopstick and the model is on "
+    "Hugging Face."
+)
+
+# What counts as asking about the model. The same pattern is used by the Swift
+# and Kotlin ports.
+ABOUT_QUESTION = (
+    r"who (made|built|created|developed|trained|designed|owns) you"
+    r"|who(\'s| is) (your|the) (creator|maker|developer|author)"
+    r"|(what|who|which) are you\b|your name|about (you\b|yourself)"
+    r"|(what|which) (model|ai|llm|kind of (ai|model|assistant))"
+    r"|are you (chat ?gpt|gpt|gemini|siri|alexa|claude|llama|an? (ai|robot|human|person|bot|model|llm))"
+    r"|how (do|does|did) (you|this|it) work|how (were|was) you (made|built|trained|created|developed)"
+    r"|how (big|large|small) are you|(internet|wi-?fi|cloud|offline|on.?device|open.?source)"
+    r"|chopstick|moonshine|phonon|gradium|giddy ?naya|hugging ?face|github|download you"
+    r"|how many voices|what languages? (do|can) you|your (voices?|model|creator|developer|maker|size)"
+    r"|where (do|are) you (run|running|from)"
 )
 
 
 @dataclass
 class AsrConfig:
     path: str = "asr"  # folder of Moonshine .ort files, relative to the model directory
-    # "tiny-streaming" transcribes while the user is still talking (lowest
-    # latency); "tiny" is the classic 27M Moonshine Tiny, run per segment.
-    arch: str = "tiny-streaming"
+    # Which Moonshine model is in `path`. The streaming ones transcribe while
+    # the user is still talking: "small-streaming" (the default), or
+    # "tiny-streaming" (a third of the size and several times faster, less
+    # accurate) and "medium-streaming". "tiny" is the classic model, run per
+    # segment.
+    arch: str = "small-streaming"
     # Seconds of audio between transcript updates. Lower reacts faster and costs
     # more CPU; it stretches by itself on a device that cannot keep up.
     update_interval: float = 0.1
@@ -65,6 +104,8 @@ class LlmConfig:
     top_p: float = 0.9
     repeat_penalty: float = 1.1
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
+    # Facts about the model, given to it only when it is asked about itself. "" = never.
+    about: str = DEFAULT_ABOUT
     max_history_turns: int = 8
 
 
