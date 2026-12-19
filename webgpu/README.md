@@ -28,6 +28,9 @@ anything is downloaded and says so; the download is then 953 MB instead of 850. 
 first audio of a typed question's reply still came in 0.3 to 0.6 s. `?llm=processor` in the
 address forces this path.
 
+"Delete the downloaded model" at the bottom of the page removes everything the page has stored in
+the browser (its caches, private files and databases) and returns to the download screen.
+
 `serve.py` is a static server that also sends the two headers which let a browser run
 WebAssembly on several threads; the processor path is much slower without them.
 

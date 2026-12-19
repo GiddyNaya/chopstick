@@ -649,3 +649,23 @@ body:not([data-ready]) .callbar {
   color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
+
+.storage {
+  flex-basis: 100%;
+  text-align: center;
+  font-size: 12px;
+}
+
+.storage .link {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.storage .link:hover {
+  color: var(--warn);
+}
+
+/* the footer's own controls are hidden on the call screen, but this one is always reachable */
+body.live .storage {
+  display: block;
+}

@@ -32,6 +32,7 @@ can talk over it to interrupt. "Chat" shows the written conversation and a box f
   recognition runs on the processor.
 - In a browser whose WebGPU cannot run the language model, it runs on the processor instead
   and the download is 953 MB. The page says so before downloading.
+- To free the space again, use "Delete the downloaded model" at the bottom of the page.
 - Headphones give the best results. On speakers the browser's echo canceller sometimes hides
   your voice while the model is talking, so interrupting is less reliable.
 - It is a small model: it converses and keeps context, but gets arithmetic and multi-step

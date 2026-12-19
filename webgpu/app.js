@@ -27,7 +27,7 @@ const BLOCK = 640 / MIC_RATE; // seconds per microphone block
 const $ = (id) => document.getElementById(id);
 const el = Object.fromEntries(
   ["status", "mic", "hint", "loading", "caption", "said", "log", "compose", "text", "send", "bargein",
-   "voice", "stop", "reset", "mode", "timer", "call", "mute", "hangup", "context", "where", "download", "cancel"].map((id) => [id, $(id)]),
+   "voice", "stop", "reset", "mode", "timer", "call", "mute", "hangup", "context", "where", "download", "cancel", "delete-model"].map((id) => [id, $(id)]),
 );
 
 // --------------------------------------------------------------- text rules
@@ -435,6 +435,7 @@ async function load() {
   } catch {}
   el.cancel.hidden = true;
   $("overall").hidden = true;
+  showStorage();
   document.body.dataset.ready = "1";
   el.loading.replaceChildren();
   el.where.textContent = `Running in this browser: recognition on ${where.asr}, language model on ${where.llm}, voice on ${where.tts}.`;
@@ -1044,6 +1045,65 @@ window.chopstick = {
   state: () => ({ replying, speaking: isSpeaking(), history, where, voice }),
 };
 
+// ---------------------------------------------------------- stored model
+//
+// The downloaded networks live in this browser's storage for this page: the Cache API
+// (Transformers.js, WebLLM, phonon-tts), the origin's private file system (wllama) and
+// IndexedDB. Deleting them frees the space; the page then offers the download again.
+
+/** Megabytes this page is keeping in the browser, or 0 if the browser will not say. */
+async function storedMegabytes() {
+  try {
+    const { usage } = await navigator.storage.estimate();
+    return Math.round((usage || 0) / 1e6);
+  } catch {
+    return 0;
+  }
+}
+
+async function showStorage() {
+  const used = await storedMegabytes();
+  const button = el["delete-model"];
+  button.hidden = used < 5 && has(DOWNLOADED) !== "1";
+  button.textContent = used >= 5 ? `Delete the downloaded model (frees about ${used} MB)` : "Delete the downloaded model";
+}
+
+async function deleteStoredModel() {
+  try {
+    for (const name of await caches.keys()) await caches.delete(name);
+  } catch (error) {
+    console.warn(error);
+  }
+  try {
+    const root = await navigator.storage.getDirectory();
+    for await (const name of root.keys()) await root.removeEntry(name, { recursive: true });
+  } catch (error) {
+    console.warn(error);
+  }
+  try {
+    for (const db of await indexedDB.databases()) if (db.name) indexedDB.deleteDatabase(db.name);
+  } catch (error) {
+    console.warn(error);
+  }
+  try {
+    localStorage.removeItem(DOWNLOADED);
+  } catch {}
+}
+
+el["delete-model"].addEventListener("click", () => {
+  const sure = confirm(
+    "Delete the downloaded model from this browser?\n\nThis frees the storage it uses and ends the current conversation. " +
+      "To use Chopstick here again, the model has to be downloaded again.",
+  );
+  if (!sure) return;
+  // The networks hold their files open while loaded, so the page reloads first and deletes
+  // them before anything is loaded again.
+  try {
+    sessionStorage.setItem("chopstick-delete", "1");
+  } catch {}
+  location.reload();
+});
+
 el.download.addEventListener("click", load);
 // The libraries doing the downloading cannot be stopped one by one; reloading the page stops
 // all of them at once. Files that had finished stay in the browser's cache, so a later
@@ -1059,6 +1119,24 @@ try {
   cancelled = sessionStorage.getItem("chopstick-cancelled") === "1";
   sessionStorage.removeItem("chopstick-cancelled");
 } catch {}
+let deleted = false;
+try {
+  if (sessionStorage.getItem("chopstick-delete") === "1") {
+    sessionStorage.removeItem("chopstick-delete");
+    const before = await storedMegabytes();
+    await deleteStoredModel();
+    deleted = true;
+    const after = await storedMegabytes();
+    console.info(`Deleted the stored model: ${before} MB before, ${after} MB after.`);
+  }
+} catch {}
 plan = await pickPlan();
 if (plan === "processor") SIZE.llm = SIZE.llmProcessor;
-offer(cancelled ? "Download cancelled. What had finished is kept, so downloading again carries on from there." : "");
+offer(
+  deleted
+    ? "The downloaded model has been deleted from this browser. Download it again whenever you want to use Chopstick here."
+    : cancelled
+      ? "Download cancelled. What had finished is kept, so downloading again carries on from there."
+      : "",
+);
+showStorage();
