@@ -79,6 +79,8 @@ object Conversation {
     private var stream: ChopstickStream? = null
 
     private var reply: Bubble? = null // the bubble the reply in progress is written into
+    private val held = StringBuilder() // the reply's text so far; shown once it is audible
+    private var audible = false
     private var hearing = false
     private var responding = false
 
@@ -185,6 +187,9 @@ object Conversation {
             if (first) main.post {
                 if (responding) {
                     status = Status.SPEAKING
+                    // The reply is shown from the moment it is heard.
+                    audible = true
+                    reply?.text = held.toString()
                     changed()
                 }
             }
@@ -215,7 +220,10 @@ object Conversation {
                 hearing = false
                 partial = ""
                 bubbles.add(Bubble(true, event.text))
-                reply = null
+                // An empty bubble is drawn as "typing" until the first audio arrives.
+                reply = Bubble(false, "").also { bubbles.add(it) }
+                held.setLength(0)
+                audible = false
                 responding = true
                 status = Status.THINKING
             }
@@ -224,7 +232,8 @@ object Conversation {
                     reply = it
                     bubbles.add(it)
                 }
-                bubble.text += event.text
+                held.append(event.text)
+                if (audible) bubble.text = held.toString()
             }
             ChopstickEvent.INTERRUPTED -> Log.i(TAG, "interrupted")
             ChopstickEvent.DONE -> {
@@ -243,7 +252,8 @@ object Conversation {
                             bubble.note = "interrupted"
                         }
                     } else {
-                        bubble.text = bubble.text.trim()
+                        bubble.text = held.toString().trim()
+                        if (bubble.text.isEmpty()) bubbles.remove(bubble)
                     }
                 }
                 reply = null

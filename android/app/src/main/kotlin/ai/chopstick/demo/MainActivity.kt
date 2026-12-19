@@ -444,7 +444,11 @@ class MainActivity : Activity() {
 
         // One row per bubble, plus one for the words being spoken right now. Rows are reused.
         val rows = ArrayList<Triple<Boolean, String, String>>()
-        for (b in Conversation.bubbles) rows.add(Triple(b.fromUser, b.text, b.note))
+        for (b in Conversation.bubbles) {
+            // A reply with no text yet is waiting for its first audio: show it as typing.
+            val typing = !b.fromUser && b.text.isEmpty()
+            rows.add(Triple(b.fromUser, if (typing) "•  •  •" else b.text, if (typing) "typing" else b.note))
+        }
         if (Conversation.partial.isNotBlank()) rows.add(Triple(true, Conversation.partial, "…"))
         if (rows.isEmpty()) rows.add(Triple(false, "Hello. Ask me something: tap the microphone and talk, or type below. You can talk over me to interrupt.", "hint"))
 
@@ -459,7 +463,7 @@ class MainActivity : Activity() {
             val name = view.getChildAt(0) as TextView
             val body = view.getChildAt(1) as TextView
             val who = if (note == "hint") "" else if (fromUser) "You" else "Chopstick"
-            val heading = if (note.isNotEmpty() && note != "hint") "$who  ·  $note" else who
+            val heading = if (note.isNotEmpty() && note != "hint" && note != "typing") "$who  ·  $note" else who
             if (name.text.toString() != heading) name.text = heading
             name.visibility = if (heading.isEmpty()) View.GONE else View.VISIBLE
             if (body.text.toString() != text) {
@@ -468,7 +472,7 @@ class MainActivity : Activity() {
             }
             view.gravity = if (fromUser) Gravity.END else Gravity.START
             body.background = pill(if (fromUser) R.color.panel_high else R.color.panel, 16)
-            body.setTextColor(color(if (note == "hint" || note == "…") R.color.muted else R.color.text))
+            body.setTextColor(color(if (note == "hint" || note == "…" || note == "typing") R.color.muted else R.color.text))
         }
         if (grew) scroll?.post { scroll?.fullScroll(View.FOCUS_DOWN) }
     }
