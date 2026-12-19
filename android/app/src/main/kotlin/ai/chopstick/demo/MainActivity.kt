@@ -310,11 +310,16 @@ class MainActivity : Activity() {
         }
         top.addView(voicePicker, lp(dp(150), WRAP_CONTENT))
         top.addView(
-            button("New conversation", false).apply {
-                textSize = 13f
+            button("+", false).apply {
+                textSize = 24f
+                contentDescription = "New conversation"
+                includeFontPadding = false
+                minWidth = 0
+                minimumWidth = 0
+                setPadding(0, 0, 0, dp(2))
                 setOnClickListener { Conversation.newConversation() }
             },
-            lp(WRAP_CONTENT, dp(40), left = 6),
+            lp(dp(44), dp(44), left = 6),
         )
         page.addView(top, lp(MATCH_PARENT, WRAP_CONTENT))
 

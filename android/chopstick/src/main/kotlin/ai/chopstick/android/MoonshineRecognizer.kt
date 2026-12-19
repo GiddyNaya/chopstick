@@ -10,6 +10,7 @@ import ai.moonshine.voice.Transcript
 import ai.moonshine.voice.TranscriberOption
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlin.math.max
@@ -79,34 +80,67 @@ class MoonshineRecognizer(cfg: AsrConfig, modelDir: File) : Recognizer {
         JNI.moonshineFreeTranscriber(handle)
     }
 
+    private class Block(val pcm: FloatArray, val rate: Int)
+
+    private val END = Block(FloatArray(0), 0)
+
     private inner class Stream(private val onEvent: AsrCallback) : RecognizerStream {
         private val stream: Int = JNI.moonshineCreateStream(handle, 0)
         private var sinceUpdate = 0.0
         private var lastPass = 0.0
         private val completed = HashSet<Long>()
+        @Volatile
         private var open = true
+        private val pending = LinkedBlockingQueue<Block>()
+        private val worker: Thread
 
         init {
             if (stream < 0) {
                 throw IllegalStateException("Moonshine could not create a stream: ${JNI.moonshineErrorToString(stream)}")
             }
             check(JNI.moonshineStartStream(handle, stream))
+            worker = Thread(::listen, "chopstick-ears").apply {
+                isDaemon = true
+                start()
+            }
         }
 
-        /** Add mono float audio at any sample rate; callbacks fire from here. */
-        @Synchronized
+        /**
+         * Add mono float audio at any sample rate. This only queues the audio and returns, so a
+         * microphone thread is never held up by a transcription pass (a held-up capture thread
+         * overflows the recorder's buffer and the dropped audio ruins the transcript). A worker
+         * thread recognizes it; callbacks fire from that thread.
+         */
         override fun feed(pcm: FloatArray, sampleRate: Int) {
             if (!open || pcm.isEmpty()) return
-            check(JNI.moonshineAddAudioToStream(handle, stream, pcm, sampleRate, 0))
-            sinceUpdate += pcm.size.toDouble() / sampleRate
-            // A pass must cover at least as much audio as the last one took to compute, so a
-            // busy device batches instead of falling behind.
-            if (sinceUpdate >= max(interval, lastPass)) {
-                val started = System.nanoTime()
-                val transcript = JNI.moonshineTranscribeStream(handle, stream, JNI.MOONSHINE_FLAG_FORCE_UPDATE)
-                lastPass = (System.nanoTime() - started) / 1e9
-                sinceUpdate = 0.0
-                notify(transcript)
+            pending.put(Block(pcm, sampleRate))
+        }
+
+        private fun listen() {
+            val batch = ArrayList<Block>()
+            while (true) {
+                batch.clear()
+                batch += pending.take()
+                pending.drainTo(batch)
+                var last = false
+                for (block in batch) {
+                    if (block === END) {
+                        last = true
+                        break
+                    }
+                    check(JNI.moonshineAddAudioToStream(handle, stream, block.pcm, block.rate, 0))
+                    sinceUpdate += block.pcm.size.toDouble() / block.rate
+                }
+                if (last) return
+                // A pass must cover at least as much audio as the last one took to compute, so a
+                // busy device batches instead of falling behind.
+                if (sinceUpdate >= max(interval, lastPass)) {
+                    val started = System.nanoTime()
+                    val transcript = JNI.moonshineTranscribeStream(handle, stream, JNI.MOONSHINE_FLAG_FORCE_UPDATE)
+                    lastPass = (System.nanoTime() - started) / 1e9
+                    sinceUpdate = 0.0
+                    notify(transcript)
+                }
             }
         }
 
@@ -114,6 +148,8 @@ class MoonshineRecognizer(cfg: AsrConfig, modelDir: File) : Recognizer {
         override fun close() {
             if (!open) return
             open = false
+            pending.put(END)
+            if (Thread.currentThread() !== worker) worker.join()
             if (closed) return // the transcriber, and with it this stream, is already gone
             JNI.moonshineStopStream(handle, stream)
             // As the Python and Java wrappers do on stop: transcribe what is left and report it.

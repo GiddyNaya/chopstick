@@ -16,6 +16,7 @@ import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
+import android.os.Process
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -333,7 +334,7 @@ object Conversation {
                 AudioFormat.ENCODING_PCM_FLOAT,
                 maxOf(
                     AudioRecord.getMinBufferSize(rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT),
-                    rate / 5 * 4,
+                    rate * 4 * 2, // two seconds of floats, in bytes: room for a busy moment
                 ),
             )
         } catch (e: Exception) {
@@ -354,6 +355,7 @@ object Conversation {
         capturing = true
         capture = thread(name = "chopstick-mic") {
             val block = FloatArray(rate * 32 / 1000) // 32 ms
+            Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             try {
                 record.startRecording()
                 while (capturing) {

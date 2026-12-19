@@ -73,7 +73,7 @@ class AudioIo(
             AudioFormat.ENCODING_PCM_FLOAT,
             maxOf(
                 AudioRecord.getMinBufferSize(inRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_FLOAT),
-                inRate / 5 * 4, // 200 ms of floats
+                inRate * 4 * 2, // two seconds of floats, in bytes: room for a busy moment
             ),
         )
         check(record.state == AudioRecord.STATE_INITIALIZED) { "could not open the microphone" }
@@ -110,6 +110,7 @@ class AudioIo(
 
         capture = thread(name = "chopstick-mic") {
             val block = FloatArray(inRate * 32 / 1000) // 32 ms, as the Python demo sends
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_URGENT_AUDIO)
             record.startRecording()
             try {
                 while (running) {
