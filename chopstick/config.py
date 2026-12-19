@@ -88,6 +88,12 @@ class TurnConfig:
     hold_incomplete: float = 1.5  # trailing "and", "because", "um", ...
     min_words: int = 1  # ignore empty / noise-only segments
     barge_in_min_chars: int = 4  # recognised text needed to interrupt the reply
+    # Also stop a reply on sound alone: input louder than this (RMS, 0..1) for a moment
+    # (under a tenth of a second) while the reply is playing, without waiting for words to be
+    # recognised. Only for input that has been through an echo canceller, so the reply
+    # itself is not in it; the level left over at the start of each reply raises the
+    # bar, so a canceller that leaks does not make the reply interrupt itself. 0 = off.
+    barge_in_level: float = 0.0
     # A reply cut off before this much of it was heard counts as never given,
     # and what the user said before it is joined to what they say next.
     min_heard: float = 0.6

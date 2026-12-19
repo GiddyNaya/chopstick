@@ -38,10 +38,8 @@ Total 929 MB. Input: mono audio at any sample rate (16 kHz preferred). Output: m
 
 ## Demo conversation
 
-A one-minute recorded conversation with the model, with captions.
-
 <!-- demo:start -->
-<video controls preload="metadata" width="100%" poster="https://raw.githubusercontent.com/GiddyNaya/chopstick/main/assets/demo-video-cover.png" src="https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/samples/demo_conversation.mp4"></video>
+<video controls preload="metadata" width="100%" poster="https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/samples/demo_duo_2_cover.jpg" src="https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/samples/demo_duo_2.mp4"></video>
 <!-- demo:end -->
 
 ## Use

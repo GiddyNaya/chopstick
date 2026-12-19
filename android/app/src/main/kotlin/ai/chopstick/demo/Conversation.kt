@@ -165,12 +165,21 @@ object Conversation {
         stream?.sendText(t)
     }
 
+    /** For demo recordings: speak a line as the model's own turn. */
+    fun sayLine(text: String) {
+        Log.i(TAG, "say: $text")
+        stream?.say(text)
+    }
+
+    /** For demo recordings: said instead of a random greeting when a call starts. */
+    var opener: String? = null
+
     /** The model opens the conversation. Does nothing once something has been said. */
     fun greet() {
         if (bubbles.isNotEmpty() || responding) return
         Log.i(TAG, "greeting")
         // Introduces itself by the speaker's name; the unnamed default voice is "Chopstick".
-        stream?.say(GREETINGS.random().format(if (voice == "default") "Chopstick" else voice))
+        stream?.say(opener ?: GREETINGS.random().format(if (voice == "default") "Chopstick" else voice))
     }
 
     /** Cut the reply in progress off. */
@@ -325,6 +334,24 @@ object Conversation {
     private var capturing = false
     private var capture: Thread? = null
 
+    /**
+     * For making demo recordings: everything the speaker plays from now on is also written to
+     * [file], as records of (time in ms, sample count, float samples), big-endian.
+     */
+    fun record(file: java.io.File) {
+        tape = java.io.DataOutputStream(java.io.BufferedOutputStream(file.outputStream()))
+        Log.i(TAG, "recording the speaker to ${file.name}")
+    }
+
+    fun stopRecording() {
+        val out = tape ?: return
+        tape = null
+        out.close()
+    }
+
+    @Volatile
+    private var tape: java.io.DataOutputStream? = null
+
     private fun startPlayer(rate: Int) {
         val track = AudioTrack.Builder()
             .setAudioAttributes(
@@ -364,6 +391,12 @@ object Conversation {
                     if (n < 0) {
                         Log.w(TAG, "AudioTrack.write failed: $n")
                         break
+                    }
+                    tape?.let { out ->
+                        // When these samples were handed to the speaker, and the samples.
+                        out.writeLong(System.currentTimeMillis())
+                        out.writeInt(n)
+                        for (i in at until at + n) out.writeFloat(pcm[i])
                     }
                     at += n
                     playedSamples += n

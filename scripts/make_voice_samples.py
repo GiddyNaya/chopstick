@@ -94,9 +94,9 @@ def main() -> None:
 
     # ---- model card demo video (same address style as the voice clips)
     samples = base.removesuffix("voices/")
-    video = samples + "demo_conversation.mp4"
+    video = samples + "demo_duo_2.mp4"  # the two-device demo
     # The title card, shown before the video loads. It lives in the code repository.
-    poster = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/assets/demo-video-cover.png"
+    poster = samples + "demo_duo_2_cover.jpg"
     readme = fill(
         readme,
         DEMO_START,

@@ -31,6 +31,11 @@ authentication. For a shared, public deployment, set these in the environment:
     CHOPSTICK_VOICE=Brooklyn      the voice a conversation starts in ("" = the model's own)
     CHOPSTICK_PATIENCE=1.0        seconds added to every wait before replying (0 = the
                                   model's own timing, which answers a question at once)
+    CHOPSTICK_BARGE_LEVEL=0.03    stop a reply on sound alone, at this microphone level (0 = only
+                                  on recognized words); needs the browser's echo canceller
+    CHOPSTICK_PROMPT="..."        instructions for the model, in place of its own
+    CHOPSTICK_RECORD=folder       save each conversation's reply audio and events there, with
+                                  times (for making demo recordings)
     CHOPSTICK_GREETING="..."      what the model says when a call starts ("" = nothing;
                                   unset = one of several at random); {name} becomes
                                   the speaker's name
@@ -44,6 +49,7 @@ import os
 import random
 import queue
 import threading
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -66,6 +72,9 @@ SESSION_SECONDS = float(os.environ.get("CHOPSTICK_SESSION_SECONDS", "0"))  # 0 =
 THREADS = int(os.environ.get("CHOPSTICK_THREADS", "0"))  # 0 = the model's own setting
 NOTICE = os.environ.get("CHOPSTICK_NOTICE", "")
 VOICE = os.environ.get("CHOPSTICK_VOICE", "Brooklyn")
+RECORD = os.environ.get("CHOPSTICK_RECORD", "")
+BARGE_LEVEL = float(os.environ.get("CHOPSTICK_BARGE_LEVEL", "0"))
+PROMPT = os.environ.get("CHOPSTICK_PROMPT", "")
 PATIENCE = float(os.environ.get("CHOPSTICK_PATIENCE", "1.0"))  # seconds
 # {name} is the speaker in use ("Chopstick" for the model's unnamed voice).
 GREETINGS = [
@@ -87,12 +96,16 @@ state: dict = {"model": None, "sessions": 0}
 async def lifespan(app: FastAPI):
     print("Loading Chopstick v1…", flush=True)
     overrides = {"llm__n_threads": THREADS, "tts__n_threads": THREADS} if THREADS else {}
+    if PROMPT:
+        # A role for the model to play; its own facts stay out of it.
+        overrides |= {"llm__system_prompt": PROMPT, "llm__about": ""}
     state["model"] = model = await asyncio.to_thread(lambda: Chopstick.from_pretrained(**overrides))
     # In a call people pause between sentences, and after a question that was not their last
     # word. The model's own timing answers a question at once and a finished sentence after
     # 0.6 s of silence, which on a fast computer cuts in on those pauses. The demo waits
     # longer in every case; phones are slow enough to keep the model's timing.
     turn = model.config.turn
+    turn.barge_in_level = BARGE_LEVEL
     turn.hold_question += PATIENCE * 0.7
     turn.hold_complete += PATIENCE
     turn.hold_neutral += PATIENCE
@@ -150,9 +163,29 @@ async def conversation(ws: WebSocket) -> None:
     listener = threading.Thread(target=listen, name="web-mic", daemon=True)
     listener.start()
 
+    tape = None
+    if RECORD:
+        # What was sent and when: audio as raw float32 with an index of (time, samples), and
+        # every other event as a line of JSON. Enough to rebuild what the browser played.
+        os.makedirs(RECORD, exist_ok=True)
+        stamp = time.strftime("%H%M%S")
+        tape = (
+            open(os.path.join(RECORD, f"web-{stamp}.f32"), "wb"),
+            open(os.path.join(RECORD, f"web-{stamp}.jsonl"), "w"),
+        )
+
     async def deliver() -> None:
         while True:
             event = await outbox.get()
+            if tape:
+                note = {"t": time.time(), "kind": event.kind}
+                if event.kind == "audio":
+                    tape[0].write(event.audio.astype("<f4").tobytes())
+                    note["samples"] = len(event.audio)
+                else:
+                    note |= {"text": event.text, **event.data}
+                tape[1].write(json.dumps(note) + "\n")
+                tape[1].flush()
             if event.kind == "audio":
                 await ws.send_bytes(event.audio.astype("<f4").tobytes())
             else:
@@ -200,7 +233,12 @@ async def conversation(ws: WebSocket) -> None:
             if message["type"] == "websocket.disconnect":
                 break
             if message.get("bytes") is not None:
-                mic.put(np.frombuffer(message["bytes"], dtype="<f4"))
+                block = np.frombuffer(message["bytes"], dtype="<f4")
+                if tape and len(block):
+                    # the microphone's level, for setting CHOPSTICK_BARGE_LEVEL
+                    level = float(np.sqrt(np.mean(np.square(block, dtype=np.float64))))
+                    tape[1].write(json.dumps({"t": time.time(), "kind": "mic", "rms": round(level, 5), "n": len(block)}) + "\n")
+                mic.put(block)
             elif message.get("text"):
                 command = json.loads(message["text"])
                 if command.get("type") == "text" and command.get("text", "").strip():
@@ -221,6 +259,9 @@ async def conversation(ws: WebSocket) -> None:
         pass  # the tab went away
     finally:
         sender.cancel()
+        if tape:
+            tape[0].close()
+            tape[1].close()
         mic.put(None)
         await asyncio.to_thread(listener.join)
         await asyncio.to_thread(stream.close)

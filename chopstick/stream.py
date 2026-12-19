@@ -73,6 +73,9 @@ class Stream:
         self._quiet = QuietTracker()
         self._events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self._carry = ""  # what the user said before a reply nobody heard
+        self._reply_audio_at: float | None = None  # when the reply in progress became audible
+        self._echo_floor = 0.0
+        self._loud_for = 0.0
         self._response: threading.Thread | None = None
         self._cancel = threading.Event()
         self._responding = False
@@ -87,7 +90,31 @@ class Stream:
     def send(self, pcm: np.ndarray, sample_rate: int = INPUT_SAMPLE_RATE) -> None:
         """Push mono float32 audio from the user. Call from one thread."""
         self._quiet.push(pcm, sample_rate)
+        if self._cfg.turn.barge_in_level > 0 and len(pcm):
+            self._listen_for_sound(pcm, sample_rate)
         self._asr.feed(pcm, sample_rate)
+
+    def _listen_for_sound(self, pcm: np.ndarray, sample_rate: int) -> None:
+        """Sound-triggered barge-in (turn.barge_in_level). Runs on the capture thread."""
+        started = self._reply_audio_at
+        if started is None:
+            self._echo_floor, self._loud_for = 0.0, 0.0
+            return
+        rms = float(np.sqrt(np.mean(np.square(pcm, dtype=np.float64))))
+        if time.perf_counter() - started < 0.3:
+            # Nobody interrupts this soon: what is heard now is echo the canceller let through.
+            self._echo_floor = max(self._echo_floor, rms)
+            return
+        seconds = len(pcm) / sample_rate
+        if rms > max(self._cfg.turn.barge_in_level, self._echo_floor * 4.0):
+            self._loud_for += seconds
+            if self._loud_for >= 0.07:  # a short word such as "stop" is enough
+                self._reply_audio_at = None
+                self._events.put(("interrupt", None))
+        else:
+            # Speech dips between syllables, and a browser sends blocks of a few
+            # milliseconds: a quiet block takes a little off the count, it does not reset it.
+            self._loud_for = max(0.0, self._loud_for - seconds * 0.5)
 
     def send_text(self, text: str) -> None:
         """Skip speech recognition and treat `text` as a finished user turn."""
@@ -270,6 +297,8 @@ class Stream:
                 starts.append((samples, chunk))
                 for pcm in tts.stream(chunk, cancel, self._voice):
                     now = time.perf_counter()
+                    if "first_audio" not in marks and self._realtime:
+                        self._reply_audio_at = now
                     marks.setdefault("first_audio", now)
                     samples += len(pcm)
                     play_end = max(now, play_end) + len(pcm) / rate
@@ -323,6 +352,7 @@ class Stream:
         def ms(key: str) -> int | None:
             return round((marks[key] - spoke_until) * 1000) if key in marks else None
 
+        self._reply_audio_at = None
         self._responding = False
         self._emit(
             Event(

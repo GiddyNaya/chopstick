@@ -84,6 +84,15 @@ class MainActivity : Activity() {
     }
 
     private val onChange: () -> Unit = { render() }
+
+    // For demo recordings (debug builds): starting the activity again with a "say" extra
+    // (am start --activity-single-top --es say "...") makes the app speak that line as its own turn.
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val line = intent.getStringExtra("say")
+        if (debuggable && line != null) Conversation.sayLine(line)
+    }
     private var benchmarking = false // a speed test is using the phone: do not load the model too
 
     private fun color(id: Int) = getColor(id)
@@ -101,6 +110,15 @@ class MainActivity : Activity() {
         mode = if (prefs().getString(PREF_SCREEN, LIVE) == CHAT) CHAT else LIVE
         ModelDownloader.restore(this)
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        frameTape?.window = window
+        if (debuggable && savedInstanceState == null && intent.hasExtra("record")) {
+            // For demo recordings: keep what the speaker plays and what the screen shows,
+            // and take the opening line from the launch command.
+            Conversation.record(java.io.File(filesDir, "speaker.rec"))
+            Conversation.opener = intent.getStringExtra("opener")
+            frameTape = FrameTape(window, filesDir).also { it.start() }
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
         if (debuggable && savedInstanceState == null && intent.hasExtra("bench_asr") && ModelDownloader.isReady(this)) {
             benchmarking = true
             Bench.recognition(this, intent.getStringExtra("bench_asr") ?: "asr", intent.getStringExtra("bench_arch") ?: "tiny-streaming")
@@ -845,6 +863,8 @@ class MainActivity : Activity() {
     }
 
     private companion object {
+        // For demo recordings. Outlives the activity, so a rebuilt screen carries on recording.
+        var frameTape: FrameTape? = null
         const val LIVE = "live"
         const val CHAT = "chat"
         const val PREF_SCREEN = "screen"
