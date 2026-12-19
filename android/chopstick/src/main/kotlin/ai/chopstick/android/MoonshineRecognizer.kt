@@ -43,7 +43,11 @@ class MoonshineRecognizer(cfg: AsrConfig, modelDir: File) : Recognizer {
         val arch = when (cfg.arch) {
             "tiny-streaming" -> JNI.MOONSHINE_MODEL_ARCH_TINY_STREAMING
             "tiny" -> JNI.MOONSHINE_MODEL_ARCH_TINY
-            else -> throw IllegalArgumentException("asr arch must be one of [tiny, tiny-streaming], got '${cfg.arch}'")
+            "small-streaming" -> JNI.MOONSHINE_MODEL_ARCH_SMALL_STREAMING
+            "medium-streaming" -> JNI.MOONSHINE_MODEL_ARCH_MEDIUM_STREAMING
+            else -> throw IllegalArgumentException(
+                "asr arch must be one of [tiny, tiny-streaming, small-streaming, medium-streaming], got '${cfg.arch}'",
+            )
         }
         val path = File(modelDir, cfg.path)
         if (!path.isDirectory) throw FileNotFoundException("$path is missing")

@@ -133,4 +133,53 @@ object Bench {
             }
         }
     }
+
+    /**
+     * Recognition speed and output for one model on a recording: files/asr_test.f32 (16 kHz
+     * mono float), fed as a live stream would be. [path] is a folder under the model directory.
+     *
+     *     adb shell am start -n ai.chopstick.demo/.MainActivity --es bench_asr asr --es bench_arch tiny-streaming
+     */
+    fun recognition(context: Context, path: String, arch: String) {
+        val dir = ModelDownloader.modelDir(context.applicationContext)
+        val file = java.io.File(context.filesDir, "asr_test.f32")
+        thread(name = "chopstick-bench") {
+            try {
+                val bytes = file.readBytes()
+                val pcm = FloatArray(bytes.size / 4)
+                java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(pcm)
+                val cfg = ChopstickConfig.load(dir).asr
+                cfg.path = path
+                cfg.arch = arch
+                val t0 = System.nanoTime()
+                val asr = ai.chopstick.android.MoonshineRecognizer(cfg, dir)
+                Log.i(TAG, "asr $arch loaded in ${(System.nanoTime() - t0) / 1_000_000} ms")
+                val lines = ArrayList<String>()
+                var partials = 0
+                val t1 = System.nanoTime()
+                val stream = asr.open { kind, text ->
+                    if (kind == ai.chopstick.AsrEvent.COMPLETED) lines.add(text.trim())
+                    if (kind == ai.chopstick.AsrEvent.PARTIAL) partials++
+                }
+                // In real time, as from a microphone, so the passes are the ones a conversation gets.
+                var i = 0
+                while (i < pcm.size) {
+                    val n = minOf(512, pcm.size - i)
+                    stream.feed(pcm.copyOfRange(i, i + n), 16000)
+                    i += n
+                    Thread.sleep(32)
+                }
+                val fed = System.nanoTime()
+                stream.close()
+                val end = System.nanoTime()
+                Log.i(TAG, "asr $arch: %.1f s of audio, %d updates, caught up %.2f s after the audio ended".format(
+                    pcm.size / 16000.0, partials, (end - fed) / 1e9))
+                Log.i(TAG, "asr $arch heard: " + lines.joinToString(" | "))
+                asr.close()
+                Log.i(TAG, "finished")
+            } catch (e: Throwable) {
+                Log.e(TAG, "failed", e)
+            }
+        }
+    }
 }

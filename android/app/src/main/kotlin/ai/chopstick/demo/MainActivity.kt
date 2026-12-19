@@ -74,7 +74,10 @@ class MainActivity : Activity() {
         volumeControlStream = android.media.AudioManager.STREAM_MUSIC // the volume keys set the reply's volume
         ModelDownloader.restore(this)
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        if (debuggable && savedInstanceState == null && intent.hasExtra("bench_e2e") && ModelDownloader.isReady(this)) {
+        if (debuggable && savedInstanceState == null && intent.hasExtra("bench_asr") && ModelDownloader.isReady(this)) {
+            benchmarking = true
+            Bench.recognition(this, intent.getStringExtra("bench_asr") ?: "asr", intent.getStringExtra("bench_arch") ?: "tiny-streaming")
+        } else if (debuggable && savedInstanceState == null && intent.hasExtra("bench_e2e") && ModelDownloader.isReady(this)) {
             benchmarking = true
             Bench.conversation(this, intent.getIntExtra("bench_llm", 0))
         } else if (debuggable && savedInstanceState == null && intent.hasExtra("bench_llm") && ModelDownloader.isReady(this)) {
