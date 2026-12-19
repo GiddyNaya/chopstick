@@ -29,12 +29,12 @@ pipeline behind one `from_pretrained` / `generate` / `stream` interface:
 
 | Stage | Network | Format | Size |
 |---|---|---|---|
-| Speech → text, voice activity | Moonshine Small (streaming) | 8-bit quantized `.ort` | 142 MB |
+| Speech → text, voice activity | Moonshine Tiny (streaming) | 8-bit quantized `.ort` | 45 MB |
 | Turn detection | adaptive, rule-based, on Moonshine's output | no weights | 0 |
 | Reasoning | Llama 3.2 1B Instruct | `Q4_K_M` GGUF | 808 MB |
 | Text → speech | Gradium Phonon 31m, with all 42 English voices | `q8` GGUF | 75 MB |
 
-Total 1.03 GB. Input: mono audio at any sample rate (16 kHz preferred). Output: mono 24 kHz.
+Total 929 MB. Input: mono audio at any sample rate (16 kHz preferred). Output: mono 24 kHz.
 
 ## Demo conversation
 
@@ -206,7 +206,7 @@ Apple M1 Max. "First audio" is measured from the moment the user stops talking.
 In a live stream, about 250–330 ms of the wait is the voice-activity detector making sure speech
 has stopped; the LLM's first token takes 60–120 ms and Phonon's first frame about 50 ms more.
 Phonon synthesizes ~40x faster than real time and Moonshine uses about 10% of one core while
-listening. Peak memory with everything loaded is about 1.5 GB.
+listening. Peak memory with everything loaded is about 1.3 GB.
 
 These are laptop measurements. On a mid-range Android phone (realme C75, MediaTek MT6769) the
 language model runs at about 6 tokens/s and the first audio comes 2.0–2.7 s after a typed question.
@@ -248,7 +248,7 @@ voice runs from Gradium's Core ML bundle of Phonon rather than the `tts/` folder
 
 ```
 config.json          pipeline and turn-detection settings
-asr/                 Moonshine Small streaming, 8-bit quantized
+asr/                 Moonshine Tiny streaming, 8-bit quantized
 llm/                 Llama 3.2 1B Instruct, Q4_K_M
 tts/                 Phonon 31m, q8, and the 42 voices in tts/voices/
 samples/             the demo conversation and one clip per voice

@@ -17,7 +17,7 @@ import kotlin.concurrent.withLock
 import kotlin.math.max
 
 /**
- * Speech recognition with Moonshine Small (streaming, quantized, ONNX Runtime), from the Maven artifact
+ * Speech recognition with Moonshine Tiny (streaming, quantized, ONNX Runtime), from the Maven artifact
  * `ai.moonshine:moonshine-voice` (written against 0.1.6).
  *
  * One recognizer holds the network. Any number of [RecognizerStream]s can listen through it at

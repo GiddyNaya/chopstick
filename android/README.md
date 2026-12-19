@@ -5,7 +5,7 @@ with adapters to the three Android runtimes:
 
 | | Runtime | Where |
 |---|---|---|
-| `asr/` Moonshine Small streaming | Maven `ai.moonshine:moonshine-voice:0.1.6` | `MoonshineRecognizer` |
+| `asr/` Moonshine Tiny streaming | Maven `ai.moonshine:moonshine-voice:0.1.6` | `MoonshineRecognizer` |
 | `llm/` Llama 3.2 1B Q4_K_M | llama.cpp tag `b13465`, built by the NDK into `libchopstick_llama.so` | `LlamaReasoner` + `src/main/cpp/` |
 | `tts/` Phonon 31m q8 | `libptts_ffi.so` (CPU), built from [xn-ptts](https://github.com/gradium-ai/xn-ptts) with Rust | `PhononSpeaker` |
 
@@ -74,7 +74,7 @@ android { defaultConfig { ndk { abiFilters += "arm64-v8a" } } }
 
 ## Model files
 
-The model is about 1 GB, too large for an APK. Put the repo's `config.json`, `asr/`, `llm/`
+The model is about 930 MB, too large for an APK. Put the repo's `config.json`, `asr/`, `llm/`
 and `tts/` in one directory of app storage and pass that directory:
 
 ```
@@ -104,7 +104,7 @@ runtimes read real files by path, so the directory must be on the file system, n
 ```kotlin
 import ai.chopstick.android.ChopstickAndroid
 
-// Off the main thread: loading reads ~1 GB and warms the three networks up.
+// Off the main thread: loading reads ~930 MB and warms the three networks up.
 val model = ChopstickAndroid.load(File(context.filesDir, "chopstick"))
 
 // One utterance in, one spoken reply out. pcm: mono floats in [-1, 1] at any rate.
@@ -250,14 +250,14 @@ or copy the APK to the phone, open it from a file manager and allow "install unk
 that file manager when asked. A debug-signed build cannot replace a build signed with another
 key: uninstall the other one first.
 
-**Slower phones.** The default recognizer, Moonshine Small, is more accurate than Tiny but
-several times heavier. Measured on a mid-range phone (Helio G85 class, 2 + 6 cores): a short
-question is recognized in step with the speaker, but a 23-second passage finished 8.5 s after the
-speaker did (Tiny: 0.01 s). To use Tiny there, put its files in `asr/` (from
-`python -m moonshine_voice.download --language en`) and set `"arch": "tiny-streaming"` in
-`config.json`.
+**A more accurate recognizer.** Moonshine Small is more accurate than the default Tiny but
+three times the size and several times heavier. Measured on a mid-range phone (realme C75, 2 + 6
+cores): a short question is recognized in step with the speaker, but a 23-second passage finished
+8.5 s after the speaker did (Tiny: 0.01 s). To use it on a faster phone, put its files in `asr/`
+(from `python -m moonshine_voice.download --language en --model-arch 4`) and set
+`"arch": "small-streaming"` in `config.json`.
 
-**First launch.** The app explains that the model (about 1 GB) has to be downloaded and
+**First launch.** The app explains that the model (about 930 MB) has to be downloaded and
 fetches `config.json`, `asr/`, `llm/` and `tts/` from the public Hugging Face repo
 [`giddynaya/Chopstick-v1`](https://huggingface.co/giddynaya/Chopstick-v1) into its private
 storage (`files/model`), with a progress bar (MB done / total, speed, current file). The file

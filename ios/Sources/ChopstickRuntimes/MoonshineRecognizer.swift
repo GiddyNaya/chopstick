@@ -2,7 +2,7 @@ import ChopstickCore
 import Foundation
 import MoonshineVoice
 
-/// Speech recognition with Moonshine Small (streaming, quantized, ONNX Runtime). A port of
+/// Speech recognition with Moonshine Tiny (streaming, quantized, ONNX Runtime). A port of
 /// `chopstick/asr.py`. One recognizer holds the network; any number of streams
 /// can listen through it at the same time, each from its own thread.
 public final class MoonshineRecognizer: Recognizer {

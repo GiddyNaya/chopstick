@@ -26,11 +26,11 @@ const val DEFAULT_ABOUT =
         "GiddyNaya and released in 2026. You are not ChatGPT, Gemini, Siri or " +
         "Alexa. You run entirely on the person's own device, with no internet and " +
         "no cloud. Inside you, three small models work in a row: a speech " +
-        "recognizer called Moonshine Small turns the person's speech into text, a " +
+        "recognizer called Moonshine Tiny turns the person's speech into text, a " +
         "language model called Llama 3.2 1B from Meta writes the reply, and a " +
         "voice called Phonon 31m from Gradium says it out loud. You speak English " +
         "only and have 42 English voices; in a call your name is the name of the " +
-        "voice in use. You are about one gigabyte in size. You are a small model, " +
+        "voice in use. You are just under one gigabyte in size. You are a small model, " +
         "so you can be wrong, especially with maths, and you cannot look anything " +
         "up. Your code is on GitHub at GiddyNaya slash chopstick and the model is " +
         "on Hugging Face."
@@ -45,11 +45,11 @@ class AsrConfig(
     /** Folder of Moonshine .ort files, relative to the model directory. */
     var path: String = "asr",
     /**
-     * Which Moonshine model is in [path]: "small-streaming" (the default), "tiny-streaming"
-     * (a third of the size and several times faster, less accurate), "medium-streaming", or
+     * Which Moonshine model is in [path]: "tiny-streaming" (the default), "small-streaming"
+     * (three times the size, more accurate, several times slower), "medium-streaming", or
      * "tiny" (run per segment).
      */
-    var arch: String = "small-streaming",
+    var arch: String = "tiny-streaming",
     /** Seconds of audio between transcript updates. It stretches by itself on a slow device. */
     var updateInterval: Double = 0.1,
     /** Smoothing window of Moonshine's VAD, in seconds. */

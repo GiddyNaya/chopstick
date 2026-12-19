@@ -1,4 +1,4 @@
-"""Speech recognition with Moonshine Small (streaming, quantized, ONNX Runtime).
+"""Speech recognition with Moonshine Tiny (streaming, quantized, ONNX Runtime).
 
 One `Recognizer` holds the network. Any number of `RecognizerStream`s can
 listen through it at the same time, each from its own thread.

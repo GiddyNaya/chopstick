@@ -1,6 +1,6 @@
 This repository bundles three third-party models, unmodified, each under its own license.
 
-asr/  Moonshine Small (streaming, English), Moonshine AI
+asr/  Moonshine Tiny (streaming, English), Moonshine AI
       MIT License. https://github.com/moonshine-ai/moonshine
 
 llm/  Llama 3.2 1B Instruct, Meta, Q4_K_M GGUF conversion by bartowski

@@ -23,7 +23,7 @@ chopstick-web
 Open http://127.0.0.1:8000 and press "Start call". It greets you, answers when you pause, and you
 can talk over it to interrupt; "End call" ends the conversation. The "Chat" button shows the
 written conversation and a text box. Everything runs on your own machine; the first start downloads the
-weights (about 1 GB) from
+weights (929 MB) from
 [huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1), where you
 can also hear all 42 voices.
 
@@ -36,7 +36,7 @@ networks run as one streaming pipeline:
 
 | Stage | Network | Size |
 |---|---|---|
-| Speech → text, voice activity | Moonshine Small (streaming), 8-bit | 142 MB |
+| Speech → text, voice activity | Moonshine Tiny (streaming), 8-bit | 45 MB |
 | Turn detection | adaptive, rule-based, on Moonshine's output | no weights |
 | Reasoning | Llama 3.2 1B Instruct, Q4_K_M | 808 MB |
 | Text → speech | Gradium Phonon 31m, q8, with 42 English voices | 75 MB |
@@ -116,7 +116,7 @@ user stops talking.
 | Live stream, after a statement | 740–1000 ms | 870–1250 ms |
 | LLM | ~165 tokens/s | ~70 tokens/s |
 
-Peak memory with everything loaded is about 1.5 GB.
+Peak memory with everything loaded is about 1.3 GB.
 
 On a phone it is slower. Measured with the Android demo app on a realme C75 (RMX3941: MediaTek
 MT6769, 2 + 6 cores, 8 GB of memory, Android 14):
@@ -129,9 +129,10 @@ MT6769, 2 + 6 cores, 8 GB of memory, Android 14):
 | A reply stops after you start talking over it | about 0.5 s |
 | App start with the model already downloaded | about 18 s |
 
-Short questions are recognized in step with the speaker. Long speech is not: Moonshine Small
-finished a 23-second passage 8.5 s after the speaker did on this phone. See
-[`android/README.md`](android/README.md) for the details and for switching to Moonshine Tiny.
+Speech is recognized in step with the speaker, including a 23-second passage. The larger
+Moonshine Small can be used instead (`"arch": "small-streaming"`); it is more accurate but on this
+phone it finished the same passage 8.5 s after the speaker did. See
+[`android/README.md`](android/README.md) for the details.
 
 ## Limitations
 

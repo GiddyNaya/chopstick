@@ -27,11 +27,11 @@ public struct ChopstickConfig: Sendable {
         + "GiddyNaya and released in 2026. You are not ChatGPT, Gemini, Siri or "
         + "Alexa. You run entirely on the person's own device, with no internet and "
         + "no cloud. Inside you, three small models work in a row: a speech "
-        + "recognizer called Moonshine Small turns the person's speech into text, a "
+        + "recognizer called Moonshine Tiny turns the person's speech into text, a "
         + "language model called Llama 3.2 1B from Meta writes the reply, and a "
         + "voice called Phonon 31m from Gradium says it out loud. You speak English "
         + "only and have 42 English voices; in a call your name is the name of the "
-        + "voice in use. You are about one gigabyte in size. You are a small model, "
+        + "voice in use. You are just under one gigabyte in size. You are a small model, "
         + "so you can be wrong, especially with maths, and you cannot look anything "
         + "up. Your code is on GitHub at GiddyNaya slash chopstick and the model is "
         + "on Hugging Face."
@@ -42,7 +42,7 @@ public struct ChopstickConfig: Sendable {
 
     public struct Asr: Sendable {
         public var path = "asr"
-        public var arch = "small-streaming"
+        public var arch = "tiny-streaming"
         /// Seconds of audio between transcript updates.
         public var updateInterval = 0.1
         /// Smoothing window of Moonshine's VAD, at the library default. A shorter window

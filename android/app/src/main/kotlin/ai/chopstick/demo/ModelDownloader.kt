@@ -14,7 +14,7 @@ import java.net.URLEncoder
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Downloads the model files (config.json, asr/, llm/, tts/: about 1 GB) from the public
+ * Downloads the model files (config.json, asr/, llm/, tts/: about 930 MB) from the public
  * Hugging Face repo into `filesDir/model`.
  *
  * One download per process, on its own thread; the screen and the foreground service only watch
@@ -32,7 +32,7 @@ object ModelDownloader {
     private const val ATTEMPTS = 6
 
     /** The size shown before the file list has been fetched. */
-    const val APPROX_BYTES = 1_026_000_000L
+    const val APPROX_BYTES = 929_000_000L
 
     class Entry(val path: String, val size: Long)
 

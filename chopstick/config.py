@@ -31,11 +31,11 @@ DEFAULT_ABOUT = (
     "You are Chopstick v1, an open-source speech-to-speech AI made by GiddyNaya "
     "and released in 2026. You are not ChatGPT, Gemini, Siri or Alexa. You run entirely on the person's own device, with no "
     "internet and no cloud. Inside you, three small models work in a row: a "
-    "speech recognizer called Moonshine Small turns the person's speech into "
+    "speech recognizer called Moonshine Tiny turns the person's speech into "
     "text, a language model called Llama 3.2 1B from Meta writes the reply, and "
     "a voice called Phonon 31m from Gradium says it out loud. You speak English "
     "only and have 42 English voices; in a call your name is the name of the "
-    "voice in use. You are about one gigabyte in size. You are a small model, so "
+    "voice in use. You are just under one gigabyte in size. You are a small model, so "
     "you can be wrong, especially with maths, and you cannot look anything up. "
     "Your code is on GitHub at GiddyNaya slash chopstick and the model is on "
     "Hugging Face."
@@ -61,11 +61,11 @@ ABOUT_QUESTION = (
 class AsrConfig:
     path: str = "asr"  # folder of Moonshine .ort files, relative to the model directory
     # Which Moonshine model is in `path`. The streaming ones transcribe while
-    # the user is still talking: "small-streaming" (the default), or
-    # "tiny-streaming" (a third of the size and several times faster, less
-    # accurate) and "medium-streaming". "tiny" is the classic model, run per
+    # the user is still talking: "tiny-streaming" (the default), or
+    # "small-streaming" (three times the size, more accurate, several times
+    # slower) and "medium-streaming". "tiny" is the classic model, run per
     # segment.
-    arch: str = "small-streaming"
+    arch: str = "tiny-streaming"
     # Seconds of audio between transcript updates. Lower reacts faster and costs
     # more CPU; it stretches by itself on a device that cannot keep up.
     update_interval: float = 0.1

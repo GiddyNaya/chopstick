@@ -173,7 +173,7 @@ class MainActivity : Activity() {
             orb = null
             when (want) {
                 "download" -> buildDownload()
-                "loading" -> buildMessage("Loading the model…", "Three networks, about 1 GB. This takes a few seconds.", null) {}
+                "loading" -> buildMessage("Loading the model…", "Three networks, about 930 MB. This takes a few seconds.", null) {}
                 "failed" -> buildMessage(
                     "The model could not be loaded",
                     Conversation.error ?: "",
@@ -263,7 +263,7 @@ class MainActivity : Activity() {
             label(
                 "Before the first conversation the model has to be downloaded: three small networks " +
                     "(speech recognition, a 1B language model, speech synthesis with 42 voices), about " +
-                    "About 1 GB in total. It is stored in the app's private storage and nothing is sent " +
+                    "930 MB in total. It is stored in the app's private storage and nothing is sent " +
                     "anywhere afterwards: everything runs offline.",
                 15f,
             ).apply { setLineSpacing(0f, 1.25f) },
@@ -297,7 +297,7 @@ class MainActivity : Activity() {
             setTextColor(color(if (s.phase == ModelDownloader.Phase.FAILED) R.color.danger else R.color.accent))
             text = when {
                 s.phase == ModelDownloader.Phase.FAILED -> "The download stopped: ${s.error}\nWhat was downloaded is kept; Retry continues from there."
-                isMetered() -> "You are on a metered connection (mobile data). Wi-Fi is recommended for a 1 GB MB download."
+                isMetered() -> "You are on a metered connection (mobile data). Wi-Fi is recommended for a 930 MB download."
                 else -> "Wi-Fi recommended. You can leave the app while it downloads."
             }
         }
@@ -331,7 +331,7 @@ class MainActivity : Activity() {
         if (isMetered()) {
             AlertDialog.Builder(this)
                 .setTitle("Download on mobile data?")
-                .setMessage("The model is about 1 GB and this connection is metered.")
+                .setMessage("The model is about 930 MB and this connection is metered.")
                 .setPositiveButton("Download") { _, _ -> startDownload() }
                 .setNegativeButton("Not now", null)
                 .show()
