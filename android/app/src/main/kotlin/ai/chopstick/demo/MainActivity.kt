@@ -71,6 +71,7 @@ class MainActivity : Activity() {
             fitsSystemWindows = true
         }
         setContentView(root)
+        volumeControlStream = android.media.AudioManager.STREAM_MUSIC // the volume keys set the reply's volume
         ModelDownloader.restore(this)
         val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && savedInstanceState == null && intent.hasExtra("bench_e2e") && ModelDownloader.isReady(this)) {
@@ -100,7 +101,6 @@ class MainActivity : Activity() {
         if (!isChangingConfigurations) {
             // Do not listen from the background. A reply in progress is left to finish.
             Conversation.stopMic()
-            if (Conversation.phase == Conversation.Phase.READY) Conversation.routeToSpeaker(this, false)
         }
         super.onStop()
     }
@@ -133,7 +133,6 @@ class MainActivity : Activity() {
                 }
                 "talk" -> {
                     buildTalk()
-                    Conversation.routeToSpeaker(this, true)
                 }
             }
         }

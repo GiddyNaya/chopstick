@@ -6,6 +6,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /**
  * What the model reports. [kind] is one of:
@@ -102,6 +103,7 @@ class ChopstickStream internal constructor(
     private var carry = ""
     private var response: Thread? = null
     private var cancel = AtomicBoolean(false)
+    private var announced = AtomicBoolean(false) // "interrupted" has been sent for this reply
 
     @Volatile
     private var responding = false
@@ -125,7 +127,40 @@ class ChopstickStream internal constructor(
     /** Push mono float audio from the user. Call from one thread. */
     fun send(pcm: FloatArray, sampleRate: Int = INPUT_SAMPLE_RATE) {
         quiet.push(pcm, sampleRate)
+        if (cfg.turn.bargeInLevel > 0 && pcm.isNotEmpty()) listenForSound(pcm, sampleRate)
         asr.feed(pcm, sampleRate)
+    }
+
+    // Sound-triggered barge-in (turn.bargeInLevel). Capture thread only, except replyAudioAt.
+    @Volatile
+    private var replyAudioAt = Double.NaN // when the reply in progress became audible
+    private var echoFloor = 0.0 // the loudest input in the reply's first moments
+    private var loudFor = 0.0
+
+    private fun listenForSound(pcm: FloatArray, sampleRate: Int) {
+        val started = replyAudioAt
+        if (started.isNaN()) {
+            echoFloor = 0.0
+            loudFor = 0.0
+            return
+        }
+        var sum = 0.0
+        for (x in pcm) sum += x.toDouble() * x
+        val rms = sqrt(sum / pcm.size)
+        if (clock.now() - started < SOUND_SETTLE) {
+            // Nobody interrupts this soon: what is heard now is echo the canceller let through.
+            echoFloor = max(echoFloor, rms)
+            return
+        }
+        if (rms > max(cfg.turn.bargeInLevel, echoFloor * 4.0)) {
+            loudFor += pcm.size.toDouble() / sampleRate
+            if (loudFor >= SOUND_HOLD) {
+                replyAudioAt = Double.NaN
+                events.put(BrainEvent("interrupt"))
+            }
+        } else {
+            loudFor = 0.0
+        }
     }
 
     /** Skip speech recognition and treat [text] as a finished user turn. */
@@ -286,6 +321,9 @@ class ChopstickStream internal constructor(
         response = null
         if (thread != null && thread.isAlive) {
             cancel.set(true)
+            // Tell the listener at once, so it stops the speaker now: the reply's threads can
+            // take a second to wind down on a slow device.
+            if (announced.compareAndSet(false, true)) emit(ChopstickEvent(ChopstickEvent.INTERRUPTED))
             thread.join()
         }
     }
@@ -302,15 +340,23 @@ class ChopstickStream internal constructor(
         emit(ChopstickEvent(ChopstickEvent.USER, text = text))
         val flag = AtomicBoolean(false)
         cancel = flag
+        val told = AtomicBoolean(false)
+        announced = told
         responding = true
         val committed = clock.now()
-        response = Thread({ respond(text, spokeUntil, committed, flag) }, "chopstick-reply").apply {
+        response = Thread({ respond(text, spokeUntil, committed, flag, told) }, "chopstick-reply").apply {
             isDaemon = true
             start()
         }
     }
 
-    private fun respond(userText: String, spokeUntil: Double, committed: Double, cancel: AtomicBoolean) {
+    private fun respond(
+        userText: String,
+        spokeUntil: Double,
+        committed: Double,
+        cancel: AtomicBoolean,
+        announced: AtomicBoolean,
+    ) {
         val llm = model.llm
         val tts = model.tts
         val ttsCfg = cfg.tts
@@ -339,7 +385,7 @@ class ChopstickStream internal constructor(
                 starts.add(samples to chunk)
                 tts.stream(chunk, cancel, currentVoice) { pcm ->
                     val now = clock.now()
-                    marks.putIfAbsent("first_audio", now)
+                    if (marks.putIfAbsent("first_audio", now) == null && realtime) replyAudioAt = now
                     samples += pcm.size
                     playEnd = max(now, playEnd) + pcm.size.toDouble() / rate
                     emit(ChopstickEvent(ChopstickEvent.AUDIO, audio = pcm))
@@ -376,7 +422,7 @@ class ChopstickStream internal constructor(
         var reply = written.toString()
         val interrupted = cancel.get()
         if (interrupted) {
-            emit(ChopstickEvent(ChopstickEvent.INTERRUPTED))
+            if (announced.compareAndSet(false, true)) emit(ChopstickEvent(ChopstickEvent.INTERRUPTED))
             // Remember only what the user actually heard.
             // Seconds of the reply that have come out of the speaker.
             val heard = if (marks["first_audio"] == null) {
@@ -404,6 +450,7 @@ class ChopstickStream internal constructor(
 
         fun ms(key: String): Int? = marks[key]?.let { ((it - spokeUntil) * 1000).roundToInt() }
 
+        replyAudioAt = Double.NaN
         responding = false
         emit(
             ChopstickEvent(
@@ -424,6 +471,8 @@ class ChopstickStream internal constructor(
 
     private companion object {
         val END = Any()
+        const val SOUND_SETTLE = 0.3 // seconds of a reply used to measure leftover echo
+        const val SOUND_HOLD = 0.1 // seconds of sound that stop a reply
         val WHITESPACE = Regex("$WS+")
     }
 }

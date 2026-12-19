@@ -44,6 +44,14 @@ class TurnConfig(
     /** Recognised text needed to interrupt the reply. */
     var bargeInMinChars: Int = 4,
     /**
+     * Also stop a reply on sound alone: input louder than this (RMS, 0..1) for about a tenth
+     * of a second while the reply is playing, without waiting for words to be recognized.
+     * Only for input that has been through an echo canceller, so the reply itself is not in
+     * it; the level left over at the start of each reply raises the bar, so a canceller that
+     * leaks does not make the reply interrupt itself. 0 = off.
+     */
+    var bargeInLevel: Double = 0.0,
+    /**
      * A reply cut off before this much of it was heard counts as never given, and what the user
      * said before it is joined to what they say next.
      */
@@ -131,6 +139,7 @@ class ChopstickConfig(
                     "hold_incomplete" -> cfg.turn.holdIncomplete = num(v)
                     "min_words" -> cfg.turn.minWords = num(v).toInt()
                     "barge_in_min_chars" -> cfg.turn.bargeInMinChars = num(v).toInt()
+                    "barge_in_level" -> cfg.turn.bargeInLevel = num(v)
                     "min_heard" -> cfg.turn.minHeard = num(v)
                 }
             }

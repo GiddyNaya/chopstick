@@ -16,7 +16,6 @@ import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
-import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
 import android.os.Handler
@@ -110,6 +109,8 @@ object Conversation {
                 if (config.tts.voice == null && File(dir, "${config.tts.path}/voices/$DEFAULT_VOICE.safetensors").isFile) {
                     config.tts.voice = DEFAULT_VOICE
                 }
+                // The microphone is echo-cancelled, so any sound during a reply is the user.
+                if (config.turn.bargeInLevel == 0.0) config.turn.bargeInLevel = 0.006
                 val loaded = ChopstickAndroid.load(dir, config)
                 Log.i(TAG, "model loaded in ${(System.nanoTime() - t0) / 1_000_000} ms: ${loaded.loadTimes}, ${loaded.voices.size} voices")
                 val opened = loaded.stream(onEvent = ::onEvent, realtime = true)
@@ -295,8 +296,11 @@ object Conversation {
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    // The echo canceller's reference is the voice-call output path.
-                    .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                    // Played as media, not as a voice call. Measured on a mid-range phone: in
+                    // call mode the echo canceller also flattens anyone talking over the
+                    // reply, so it cannot be interrupted; with media playback the echo is
+                    // still removed and the talker comes through.
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build(),
             )
@@ -370,8 +374,6 @@ object Conversation {
         // VOICE_COMMUNICATION usually brings echo cancellation with it; ask for it explicitly too.
         val aec = if (AcousticEchoCanceler.isAvailable()) AcousticEchoCanceler.create(record.audioSessionId) else null
         aec?.enabled = true
-        val ns = if (NoiseSuppressor.isAvailable()) NoiseSuppressor.create(record.audioSessionId) else null
-        ns?.enabled = true
         Log.i(TAG, "microphone on (echo canceller: ${aec != null})")
 
         capturing = true
@@ -394,7 +396,6 @@ object Conversation {
                     // already stopped
                 }
                 aec?.release()
-                ns?.release()
                 record.release()
             }
         }
@@ -415,42 +416,5 @@ object Conversation {
         Log.i(TAG, "microphone off")
         settle()
         changed()
-    }
-
-    /**
-     * Voice-call audio goes to the earpiece unless told otherwise. While the conversation screen
-     * is showing, route it to the loudspeaker (when no headset is in use).
-     */
-    fun routeToSpeaker(context: Context, on: Boolean) {
-        val audio = context.getSystemService(AudioManager::class.java) ?: return
-        try {
-            if (on) {
-                audio.mode = AudioManager.MODE_IN_COMMUNICATION
-                if (Build.VERSION.SDK_INT >= 31) {
-                    val wired = audio.availableCommunicationDevices.any {
-                        it.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                            it.type == AudioDeviceInfo.TYPE_USB_HEADSET
-                    }
-                    if (!wired) {
-                        audio.availableCommunicationDevices
-                            .firstOrNull { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-                            ?.let { audio.setCommunicationDevice(it) }
-                    }
-                } else {
-                    @Suppress("DEPRECATION")
-                    audio.isSpeakerphoneOn = !audio.isWiredHeadsetOn
-                }
-            } else {
-                if (Build.VERSION.SDK_INT >= 31) {
-                    audio.clearCommunicationDevice()
-                } else {
-                    @Suppress("DEPRECATION")
-                    audio.isSpeakerphoneOn = false
-                }
-                audio.mode = AudioManager.MODE_NORMAL
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "audio routing", e)
-        }
     }
 }
