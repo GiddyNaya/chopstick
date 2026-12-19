@@ -1090,12 +1090,21 @@ async function deleteStoredModel() {
   } catch {}
 }
 
-el["delete-model"].addEventListener("click", () => {
-  const sure = confirm(
-    "Delete the downloaded model from this browser?\n\nThis frees the storage it uses and ends the current conversation. " +
-      "To use Chopstick here again, the model has to be downloaded again.",
-  );
-  if (!sure) return;
+// Asked in the page's own dialog, with the size in it.
+const confirmDelete = $("confirm-delete");
+el["delete-model"].addEventListener("click", async () => {
+  const used = await storedMegabytes();
+  $("confirm-delete-title").textContent =
+    used >= 5 ? `Delete the downloaded model (${used} MB)?` : "Delete the downloaded model?";
+  confirmDelete.showModal();
+  $("confirm-delete-no").focus(); // the safe choice is the one under the Enter key
+});
+$("confirm-delete-no").addEventListener("click", () => confirmDelete.close());
+// a click on the dimmed page around the dialog closes it too
+confirmDelete.addEventListener("click", (event) => {
+  if (event.target === confirmDelete) confirmDelete.close();
+});
+$("confirm-delete-yes").addEventListener("click", () => {
   // The networks hold their files open while loaded, so the page reloads first and deletes
   // them before anything is loaded again.
   try {

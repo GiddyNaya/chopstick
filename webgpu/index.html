@@ -4,7 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Chopstick v1 in the browser</title>
-    <link rel="stylesheet" href="style.css?v=4" />
+    <link rel="stylesheet" href="style.css?v=5" />
   </head>
   <body class="live">
     <main>
@@ -77,6 +77,18 @@
         </span>
       </footer>
     </main>
-    <script type="module" src="app.js?v=11"></script>
+
+    <dialog id="confirm-delete" class="modal" aria-labelledby="confirm-delete-title">
+      <h2 id="confirm-delete-title">Delete the downloaded model?</h2>
+      <p id="confirm-delete-text">
+        This frees the storage it uses in this browser and ends the current conversation. To use
+        Chopstick here again, the model has to be downloaded again.
+      </p>
+      <div class="modal-actions">
+        <button type="button" id="confirm-delete-no" class="callbtn quiet">Keep it</button>
+        <button type="button" id="confirm-delete-yes" class="callbtn end">Delete</button>
+      </div>
+    </dialog>
+    <script type="module" src="app.js?v=12"></script>
   </body>
 </html>
