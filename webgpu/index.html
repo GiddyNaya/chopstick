@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Chopstick v1 in the browser</title>
+    <link rel="stylesheet" href="style.css?v=3" />
+  </head>
+  <body class="live">
+    <main>
+      <header>
+        <h1>Chopstick v1</h1>
+        <span class="head">
+          <span id="context" class="context" title="How much of the language model's context window this conversation fills">Context 0%</span>
+          <span id="status" class="status" data-state="connecting">Not loaded</span>
+          <button type="button" id="mode" class="pill" aria-label="Switch between live and chat">Chat</button>
+        </span>
+      </header>
+
+      <section class="stage">
+        <button id="mic" class="mic" type="button" aria-pressed="false" aria-label="Microphone" disabled>
+          <span class="ring" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" width="34" height="34" aria-hidden="true">
+            <path
+              d="M12 15a3.5 3.5 0 0 0 3.5-3.5v-5a3.5 3.5 0 0 0-7 0v5A3.5 3.5 0 0 0 12 15Zm6-3.5a6 6 0 0 1-12 0M12 17.5V21m-3.5 0h7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
+        <p id="timer" class="timer" aria-live="off"></p>
+        <p id="hint" class="hint"></p>
+        <div class="gate">
+          <button type="button" id="download" class="callbtn start">Download the model (850 MB)</button>
+          <button type="button" id="cancel" class="callbtn quiet" hidden>Cancel</button>
+        </div>
+        <div id="overall" class="overall" hidden>
+          <div class="bar" role="progressbar" aria-label="Download progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+          <p id="overall-text"></p>
+        </div>
+        <div id="loading" class="loading" aria-live="polite"></div>
+        <p id="caption" class="caption" aria-live="polite"></p>
+        <p id="said" class="said" aria-live="polite"></p>
+        <div class="callbar">
+          <button type="button" id="call" class="callbtn start" disabled>Start call</button>
+          <button type="button" id="mute" class="callbtn quiet" aria-pressed="false">Mute</button>
+          <button type="button" id="hangup" class="callbtn end">End call</button>
+        </div>
+      </section>
+
+      <section id="log" class="log" aria-label="Conversation"></section>
+
+      <form id="compose" class="compose">
+        <input id="text" type="text" placeholder="Or type a question" autocomplete="off" aria-label="Type a question" disabled />
+        <button type="submit" id="send" disabled>Ask</button>
+      </form>
+
+      <footer>
+        <label class="toggle">
+          <input type="checkbox" id="bargein" checked />
+          Let me interrupt while it speaks
+        </label>
+        <label class="voice">
+          Speaker
+          <select id="voice" disabled></select>
+        </label>
+        <span class="actions">
+          <button type="button" id="stop" class="link" disabled>Stop speaking</button>
+          <button type="button" id="reset" class="link" disabled>New conversation</button>
+        </span>
+        <span id="where" class="where"></span>
+      </footer>
+    </main>
+    <script type="module" src="app.js?v=9"></script>
+  </body>
+</html>

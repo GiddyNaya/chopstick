@@ -36,6 +36,12 @@ pipeline behind one `from_pretrained` / `generate` / `stream` interface:
 
 Total 929 MB. Input: mono audio at any sample rate (16 kHz preferred). Output: mono 24 kHz.
 
+**Try it in your browser (experimental):** the
+[Chopstick v1 Space](https://huggingface.co/spaces/giddynaya/Chopstick-v1) runs the whole pipeline in a browser tab on WebGPU, with nothing sent to
+a server. It downloads 850 MB the first time; use Chrome or Edge on a computer. The web demo is
+experimental: it uses browser builds of the networks and behaves a little differently from the
+model described here.
+
 ## Demo conversation
 
 <!-- demo:start -->

@@ -10,6 +10,14 @@ https://github.com/user-attachments/assets/544c48b4-0c17-49db-9002-a3dbcf57a60d
 
 ## Try it
 
+**In your browser, with nothing to install (experimental):**
+[huggingface.co/spaces/giddynaya/Chopstick-v1](https://huggingface.co/spaces/giddynaya/Chopstick-v1). The whole model runs in the browser tab
+on WebGPU; it downloads 850 MB the first time and sends nothing to a server. Use Chrome or Edge
+on a computer. This web demo is experimental: it uses browser builds of the networks, so it
+behaves a little differently from the model below, and it has had less testing.
+
+**On your own machine:**
+
 ```bash
 pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
 ```
@@ -144,7 +152,8 @@ phone it finished the same passage 8.5 s after the speaker did. See
 ```
 chopstick/           the Python package: loading, generate(), stream(), turn detection
 chopstick/web/       the browser demo (`chopstick-web`)
-space/               Dockerfile for hosting the demo as a Hugging Face Space
+webgpu/              the experimental in-browser demo (WebGPU), hosted as a static Space
+space/               Dockerfile for hosting the server demo as a Hugging Face Space
 config.json          pipeline and turn-detection settings (also published with the weights)
 ios/                 Swift port
 android/             Kotlin port
