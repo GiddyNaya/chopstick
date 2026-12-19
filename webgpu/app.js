@@ -1140,3 +1140,6 @@ offer(
       : "",
 );
 showStorage();
+// The model is already here: load it without being asked. Only when the browser confirms it is
+// still holding most of it, so that this never turns into a download nobody asked for.
+if (!deleted && !cancelled && has(DOWNLOADED) === "1" && (await storedMegabytes()) >= 600) load();
