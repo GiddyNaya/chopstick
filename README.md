@@ -5,9 +5,7 @@ reasoning step in between. It is built to run on-device on consumer hardware suc
 phones, so every part is quantized and streams.
 
 
-
-https://github.com/user-attachments/assets/1a47de0a-fbda-4abf-b93d-5858d47607f0
-
+https://github.com/user-attachments/assets/544c48b4-0c17-49db-9002-a3dbcf57a60d
 
 
 ## Try it
