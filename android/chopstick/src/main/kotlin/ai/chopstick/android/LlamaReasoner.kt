@@ -33,6 +33,7 @@ class LlamaReasoner(cfg: LlmConfig, modelDir: File) : SerializedReasoner(cfg) {
             path.absolutePath.toByteArray(Charsets.UTF_8),
             cfg.nCtx,
             cfg.nThreads,
+            cfg.nThreadsBatch ?: cfg.nThreads,
             cfg.nGpuLayers,
         )
         check(handle != 0L) { "llama.cpp could not load $path" }

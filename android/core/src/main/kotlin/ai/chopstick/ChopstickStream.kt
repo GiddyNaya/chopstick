@@ -319,6 +319,7 @@ class ChopstickStream internal constructor(
         // (first sample, text) of each chunk. Written by the TTS worker, read after it is joined.
         val starts = ArrayList<Pair<Long, String>>()
         var samples = 0L
+        val voiceBusy = AtomicBoolean(false) // a chunk is being synthesized
         val chunks = LinkedBlockingQueue<Any>()
 
         /** Seconds of delivered audio that have not been played yet. */
@@ -331,6 +332,7 @@ class ChopstickStream internal constructor(
                 if (cancel.get()) continue // drain the queue
                 chunk as String
                 starts.add(samples to chunk)
+                voiceBusy.set(true)
                 tts.stream(chunk, cancel, currentVoice) { pcm ->
                     marks.putIfAbsent("first_audio", clock.now())
                     samples += pcm.size
@@ -339,6 +341,7 @@ class ChopstickStream internal constructor(
                         clock.sleep(0.02)
                     }
                 }
+                voiceBusy.set(false)
             }
             while (realtime && samples > 0 && !cancel.get() && ahead() > 0) {
                 clock.sleep(0.02) // the reply is over when it has been heard
@@ -356,6 +359,19 @@ class ChopstickStream internal constructor(
                 written.append(delta)
                 emit(ChopstickEvent(ChopstickEvent.TEXT, text = delta))
                 for (chunk in chunker.push(delta)) chunks.put(chunk)
+                // On a processor that writes about as fast as speech is spoken, a whole sentence
+                // is not ready by the time the last one has been said. When the voice has
+                // nothing to do and the speaker is about to run dry, speak the words there are.
+                val wait = ttsCfg.firstChunkMaxWait
+                if (wait > 0 && realtime && !voiceBusy.get() && chunks.isEmpty()) {
+                    val started = marks["first_audio"]
+                    val dry = if (started == null) {
+                        clock.now() - marks.getValue("first_token") >= wait
+                    } else {
+                        samples.toDouble() / rate - (clock.now() - started) < wait
+                    }
+                    if (dry) chunker.cutEarly(ttsCfg.firstChunkMinChars)?.let { chunks.put(it) }
+                }
             }
             if (!cancel.get()) {
                 for (chunk in chunker.flush()) chunks.put(chunk)

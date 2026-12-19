@@ -189,7 +189,8 @@ extern "C" {
 // Load a GGUF model and create one context. Returns a handle, or 0 on failure.
 JNIEXPORT jlong JNICALL
 Java_ai_chopstick_android_LlamaJni_nativeLoad(JNIEnv *env, jclass, jbyteArray jpath, jint n_ctx,
-                                              jint n_threads, jint n_gpu_layers) {
+                                              jint n_threads, jint n_threads_batch,
+                                              jint n_gpu_layers) {
     static std::once_flag once;
     std::call_once(once, [] {
         llama_log_set(log_callback, nullptr);
@@ -215,7 +216,7 @@ Java_ai_chopstick_android_LlamaJni_nativeLoad(JNIEnv *env, jclass, jbyteArray jp
     cparams.n_batch = static_cast<uint32_t>(std::min<jint>(n_ctx, 512));
     cparams.n_ubatch = cparams.n_batch;
     cparams.n_threads = n_threads;
-    cparams.n_threads_batch = n_threads;
+    cparams.n_threads_batch = n_threads_batch > 0 ? n_threads_batch : n_threads;
     cparams.no_perf = true;
     cparams.abort_callback = abort_callback;
     cparams.abort_callback_data = e;

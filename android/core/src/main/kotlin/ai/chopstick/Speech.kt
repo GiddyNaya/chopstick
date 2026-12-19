@@ -47,6 +47,22 @@ class SpeechChunker(firstMinChars: Int = 24, maxChars: Int = 220) {
         return out
     }
 
+    /**
+     * The reply is being written more slowly than it is spoken and the speaker is about to run
+     * out: stop waiting for the end of the sentence and return what there is, up to the last
+     * clause, or else the last whole word. Null if that is fewer than [minChars].
+     */
+    fun cutEarly(minChars: Int): String? {
+        val clause = CLAUSE_END.findAll(buf).lastOrNull()?.let { it.range.last + 1 } ?: 0
+        val cut = if (clause >= minChars) clause else buf.trimEnd().lastIndexOf(' ') + 1
+        if (cut < minChars) return null
+        val chunk = cleanForSpeech(buf.substring(0, cut))
+        if (chunk.length < minChars) return null
+        buf = buf.substring(cut)
+        first = false
+        return chunk
+    }
+
     fun flush(): List<String> {
         val chunk = cleanForSpeech(buf)
         buf = ""

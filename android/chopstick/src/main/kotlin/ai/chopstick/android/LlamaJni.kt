@@ -29,7 +29,7 @@ internal object LlamaJni {
 
     /** Load a GGUF file and create a context. Returns 0 on failure. */
     @JvmStatic
-    external fun nativeLoad(pathUtf8: ByteArray, nCtx: Int, nThreads: Int, nGpuLayers: Int): Long
+    external fun nativeLoad(pathUtf8: ByteArray, nCtx: Int, nThreads: Int, nThreadsBatch: Int, nGpuLayers: Int): Long
 
     @JvmStatic
     external fun nativeFree(handle: Long)

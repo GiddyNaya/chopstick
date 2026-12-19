@@ -1,5 +1,7 @@
 package ai.chopstick.demo
 
+import java.io.File
+import ai.chopstick.ChopstickConfig
 import ai.chopstick.Chopstick
 import ai.chopstick.ChopstickEvent
 import ai.chopstick.ChopstickStream
@@ -39,6 +41,7 @@ import kotlin.math.min
  */
 object Conversation {
     private const val TAG = ModelDownloader.TAG
+    private const val DEFAULT_VOICE = "Brooklyn"
 
     enum class Phase { NOT_LOADED, LOADING, READY, FAILED }
 
@@ -99,15 +102,22 @@ object Conversation {
         thread(name = "chopstick-load") {
             try {
                 val t0 = System.nanoTime()
-                val loaded = ChopstickAndroid.load(ModelDownloader.modelDir(app))
+                val dir = ModelDownloader.modelDir(app)
+                val config = ChopstickConfig.load(dir)
+                // The app's own default voice, when the download has it.
+                if (config.tts.voice == null && File(dir, "${config.tts.path}/voices/$DEFAULT_VOICE.safetensors").isFile) {
+                    config.tts.voice = DEFAULT_VOICE
+                }
+                val loaded = ChopstickAndroid.load(dir, config)
                 Log.i(TAG, "model loaded in ${(System.nanoTime() - t0) / 1_000_000} ms: ${loaded.loadTimes}, ${loaded.voices.size} voices")
                 val opened = loaded.stream(onEvent = ::onEvent, realtime = true)
                 startPlayer(loaded.outputSampleRate)
                 main.post {
                     model = loaded
                     stream = opened
-                    voices = loaded.voices
                     voice = loaded.config.tts.voice ?: "default"
+                    // The checkpoint's unnamed "default" voice is only offered when it is in use.
+                    voices = loaded.voices.filter { it != "default" || voice == "default" }
                     phase = Phase.READY
                     changed()
                 }

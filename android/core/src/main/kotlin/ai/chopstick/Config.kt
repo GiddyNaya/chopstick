@@ -55,6 +55,12 @@ class LlmConfig(
     var nCtx: Int = 2048,
     /** Performance cores; more is slower on phones. */
     var nThreads: Int = 4,
+    /**
+     * Threads for reading the prompt, before the reply starts; null = [nThreads]. Nothing else
+     * is running then, so this can be higher than [nThreads], which shares the processor with
+     * speech synthesis.
+     */
+    var nThreadsBatch: Int? = null,
     /** All layers on the GPU when there is one, 0 = CPU. */
     var nGpuLayers: Int = -1,
     var maxTokens: Int = 120,
@@ -77,6 +83,12 @@ class TtsConfig(
     var speed: Double = 0.0,
     /** The first chunk is cut early (at a clause) so speech starts sooner. */
     var firstChunkMinChars: Int = 24,
+    /**
+     * If the first sentence is still being written this many seconds after the reply's first
+     * word, start speaking the words there are (at least [firstChunkMinChars]). Only a slow
+     * processor ever waits this long. 0 = always wait for the sentence or clause.
+     */
+    var firstChunkMaxWait: Double = 0.9,
     var chunkMaxChars: Int = 220,
     /**
      * In a live stream, synthesis stays only this many seconds ahead of playback, so an
@@ -133,6 +145,7 @@ class ChopstickConfig(
                     "path" -> cfg.llm.path = v as String
                     "n_ctx" -> cfg.llm.nCtx = num(v).toInt()
                     "n_threads" -> cfg.llm.nThreads = num(v).toInt()
+                    "n_threads_batch" -> cfg.llm.nThreadsBatch = (v as? Number)?.toInt()
                     "n_gpu_layers" -> cfg.llm.nGpuLayers = num(v).toInt()
                     "max_tokens" -> cfg.llm.maxTokens = num(v).toInt()
                     "temperature" -> cfg.llm.temperature = num(v)
@@ -149,6 +162,7 @@ class ChopstickConfig(
                     "device" -> cfg.tts.device = v as String
                     "voice" -> cfg.tts.voice = v as String?
                     "n_threads" -> cfg.tts.nThreads = num(v).toInt()
+                    "first_chunk_max_wait" -> cfg.tts.firstChunkMaxWait = num(v)
                     "speed" -> cfg.tts.speed = num(v)
                     "first_chunk_min_chars" -> cfg.tts.firstChunkMinChars = num(v).toInt()
                     "chunk_max_chars" -> cfg.tts.chunkMaxChars = num(v).toInt()

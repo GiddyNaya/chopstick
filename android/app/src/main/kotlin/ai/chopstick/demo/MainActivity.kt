@@ -58,6 +58,7 @@ class MainActivity : Activity() {
     private var voicePicker: Spinner? = null
 
     private val onChange: () -> Unit = { render() }
+    private var benchmarking = false // a speed test is using the phone: do not load the model too
 
     private fun color(id: Int) = getColor(id)
 
@@ -71,6 +72,19 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         ModelDownloader.restore(this)
+        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        if (debuggable && savedInstanceState == null && intent.hasExtra("bench_e2e") && ModelDownloader.isReady(this)) {
+            benchmarking = true
+            Bench.conversation(this, intent.getIntExtra("bench_llm", 0), intent.getIntExtra("bench_wait", -1))
+        } else if (debuggable && savedInstanceState == null && intent.hasExtra("bench_llm") && ModelDownloader.isReady(this)) {
+            benchmarking = true
+            Bench.run(
+                this,
+                intent.getIntExtra("bench_llm", 4),
+                intent.getIntExtra("bench_batch", 4),
+                intent.getIntExtra("bench_tts", 4),
+            )
+        }
     }
 
     override fun onStart() {
@@ -125,7 +139,7 @@ class MainActivity : Activity() {
         }
         when (want) {
             "download" -> renderDownload()
-            "loading" -> Conversation.load(this) // no-op while it is loading
+            "loading" -> if (!benchmarking) Conversation.load(this) // no-op while it is loading
             "talk" -> renderTalk()
         }
         val active = want == "talk" && (Conversation.micOn || Conversation.status != Conversation.Status.IDLE)

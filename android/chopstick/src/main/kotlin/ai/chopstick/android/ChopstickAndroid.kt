@@ -24,6 +24,15 @@ object ChopstickAndroid {
     @JvmOverloads
     fun load(modelDir: File, config: ChopstickConfig? = null, warmUp: Boolean = true): Chopstick {
         val cfg = config ?: ChopstickConfig.load(modelDir)
+        if (cfg.llm.nThreadsBatch == null) {
+            // Measured on a mid-range phone (2 + 6 cores): writing the reply is limited by
+            // memory speed, so it gains little from more than two threads (5.6 against 6.7
+            // tokens/s with four), while speech synthesis, which runs at the same time, drops
+            // from 1.3x to 0.8x real time when the reply takes four. Reading the prompt comes
+            // before any speech and does scale, so it keeps the configured count.
+            cfg.llm.nThreadsBatch = cfg.llm.nThreads
+            cfg.llm.nThreads = minOf(cfg.llm.nThreads, 2)
+        }
         val times = LinkedHashMap<String, Double>()
 
         var t = System.nanoTime()
