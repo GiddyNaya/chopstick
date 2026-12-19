@@ -16,6 +16,12 @@ on WebGPU; it downloads 850 MB the first time and sends nothing to a server. Use
 on a computer. This web demo is experimental: it uses browser builds of the networks, so it
 behaves a little differently from the model below, and it has had less testing.
 
+**On an Android phone:** install the demo app,
+[chopstick-v1-demo.apk](https://github.com/GiddyNaya/chopstick/releases/download/android-demo-1/chopstick-v1-demo.apk)
+(45 MB). It downloads the model (929 MB) on first launch and then works offline. It needs a
+64-bit ARM phone from roughly 2019 or later and Android 8 or newer, and is a debug-signed test
+build. Tested on one phone, a realme C75; see [`android/`](android/README.md).
+
 **On your own machine:**
 
 ```bash
