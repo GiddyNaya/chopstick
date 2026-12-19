@@ -10,19 +10,19 @@ https://github.com/user-attachments/assets/544c48b4-0c17-49db-9002-a3dbcf57a60d
 
 ## Try it
 
-**In your browser, with nothing to install (experimental):**
+**● BROWSER DEMO: In your browser, with nothing to install (experimental):**
 [huggingface.co/spaces/giddynaya/Chopstick-v1](https://huggingface.co/spaces/giddynaya/Chopstick-v1). The whole model runs in the browser tab
 on WebGPU; it downloads 850 MB the first time and sends nothing to a server. Use Chrome or Edge
 on a computer. This web demo is experimental: it uses browser builds of the networks, so it
 behaves a little differently from the model below, and it has had less testing.
 
-**On an Android phone:** install the demo app,
+**● MOBILE DEMO: On an Android phone:** install the demo app,
 [chopstick-v1-demo.apk](https://github.com/GiddyNaya/chopstick/releases/download/android-demo-1/chopstick-v1-demo.apk)
 (45 MB). It downloads the model (929 MB) on first launch and then works offline. It needs a
 64-bit ARM phone from roughly 2019 or later and Android 8 or newer, and is a debug-signed test
 build. Tested on one phone, a realme C75; see [`android/`](android/README.md).
 
-**On your own machine:**
+**● LOCAL SERVER DEMO: On your own machine:**
 
 ```bash
 pip install "chopstick[web] @ git+https://github.com/GiddyNaya/chopstick"
