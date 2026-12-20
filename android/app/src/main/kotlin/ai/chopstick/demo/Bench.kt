@@ -14,6 +14,7 @@ import kotlin.concurrent.thread
  * Speed measurements on the device, for tuning (debug builds only):
  *
  *     adb shell am start -n ai.chopstick.demo/.MainActivity --ei bench_llm 2 --ei bench_batch 4 --ei bench_tts 4
+ *         [--es bench_model llm/other.gguf]
  *     adb logcat -s chopstick-bench
  */
 object Bench {
@@ -21,15 +22,70 @@ object Bench {
     private const val SENTENCE =
         "The Roman Empire was founded in 27 BC, and at its height it ruled most of Europe, North Africa and the Middle East."
 
-    fun run(context: Context, llmThreads: Int, batchThreads: Int, ttsThreads: Int) {
+    /**
+     * The language model alone over one conversation: time to the first token of each turn, with
+     * one reply cut short the way an interruption does. Add `--ez bench_turns true`.
+     */
+    fun turns(context: Context, llmThreads: Int, batchThreads: Int, model: String?) {
         val dir = ModelDownloader.modelDir(context.applicationContext)
         thread(name = "chopstick-bench") {
             try {
                 val cfg = ChopstickConfig.load(dir)
+                if (model != null) cfg.llm.path = model
+                cfg.llm.nThreads = llmThreads
+                cfg.llm.nThreadsBatch = batchThreads
+                Log.i(TAG, "start turns llm=$llmThreads batch=$batchThreads model=${cfg.llm.path}")
+                val t = System.nanoTime()
+                val llm = LlamaReasoner(cfg.llm, dir).also { it.warmUp() }
+                Log.i(TAG, "loaded and warmed up in %d ms".format((System.nanoTime() - t) / 1_000_000))
+                val history = ArrayList<ChatMessage>()
+                // (question, tokens after which the reply is cut off; 0 = not cut)
+                val script = listOf(
+                    "What's the capital of France?" to 0,
+                    "How far is it from London?" to 0,
+                    "Tell me about the Roman Empire in detail." to 12,
+                    "Stop. What's seventeen times six?" to 0,
+                    "And who wrote Romeo and Juliet?" to 0,
+                    "What did I ask you first?" to 0,
+                )
+                for ((question, cut) in script) {
+                    val cancel = java.util.concurrent.atomic.AtomicBoolean(false)
+                    val reply = StringBuilder()
+                    val t0 = System.nanoTime()
+                    var first = 0L
+                    var n = 0
+                    llm.stream(llm.messages(history, question), cancel, cfg.llm.maxTokens) {
+                        if (n == 0) first = System.nanoTime()
+                        n++
+                        reply.append(it)
+                        if (cut > 0 && n >= cut) cancel.set(true)
+                    }
+                    val end = System.nanoTime()
+                    val text = reply.toString().trim()
+                    Log.i(TAG, "turn: first token %d ms, %d tokens, %.1f tok/s, context %d%s | %s -> %s".format(
+                        (first - t0) / 1_000_000, n, (n - 1) * 1e9 / (end - first).coerceAtLeast(1),
+                        llm.contextTokens, if (cut > 0) ", cut" else "", question, text))
+                    history.add(ChatMessage("user", question))
+                    history.add(ChatMessage("assistant", text))
+                }
+                Log.i(TAG, "finished")
+                llm.close()
+            } catch (e: Throwable) {
+                Log.e(TAG, "failed", e)
+            }
+        }
+    }
+
+    fun run(context: Context, llmThreads: Int, batchThreads: Int, ttsThreads: Int, model: String? = null) {
+        val dir = ModelDownloader.modelDir(context.applicationContext)
+        thread(name = "chopstick-bench") {
+            try {
+                val cfg = ChopstickConfig.load(dir)
+                if (model != null) cfg.llm.path = model // another GGUF already in the model folder
                 cfg.llm.nThreads = llmThreads
                 cfg.llm.nThreadsBatch = batchThreads
                 cfg.tts.nThreads = ttsThreads
-                Log.i(TAG, "start llm=$llmThreads batch=$batchThreads tts=$ttsThreads")
+                Log.i(TAG, "start llm=$llmThreads batch=$batchThreads tts=$ttsThreads model=${cfg.llm.path}")
                 val llm = LlamaReasoner(cfg.llm, dir).also { it.warmUp() }
                 val tts = PhononSpeaker(cfg.tts, dir).also { it.warmUp() }
                 val system = ChatMessage("system", cfg.llm.systemPrompt)

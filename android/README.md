@@ -6,7 +6,7 @@ with adapters to the three Android runtimes:
 | | Runtime | Where |
 |---|---|---|
 | `asr/` Moonshine Tiny streaming | Maven `ai.moonshine:moonshine-voice:0.1.6` | `MoonshineRecognizer` |
-| `llm/` Llama 3.2 1B Q4_K_M | llama.cpp tag `b13465`, built by the NDK into `libchopstick_llama.so` | `LlamaReasoner` + `src/main/cpp/` |
+| `llm/` LFM2.5 1.2B Q4_K_M | llama.cpp tag `b13465`, built by the NDK into `libchopstick_llama.so` | `LlamaReasoner` + `src/main/cpp/` |
 | `tts/` Phonon 31m q8 | `libptts_ffi.so` (CPU), built from [xn-ptts](https://github.com/gradium-ai/xn-ptts) with Rust | `PhononSpeaker` |
 
 The same weights and `config.json` as the Python package; nothing is converted.
@@ -74,14 +74,14 @@ android { defaultConfig { ndk { abiFilters += "arm64-v8a" } } }
 
 ## Model files
 
-The model is about 930 MB, too large for an APK. Put the repo's `config.json`, `asr/`, `llm/`
+The model is about 850 MB, too large for an APK. Put the repo's `config.json`, `asr/`, `llm/`
 and `tts/` in one directory of app storage and pass that directory:
 
 ```
 <filesDir>/chopstick/
   config.json
   asr/    *.ort, streaming_config.json, tokenizer.bin
-  llm/    Llama-3.2-1B-Instruct-Q4_K_M.gguf
+  llm/    LFM2.5-1.2B-Instruct-Q4_K_M.gguf
   tts/    config.json, tokenizer.json, model.q8.gguf, default-voice.safetensors, voices.json,
           voices/<name>.safetensors
 ```
@@ -104,7 +104,7 @@ runtimes read real files by path, so the directory must be on the file system, n
 ```kotlin
 import ai.chopstick.android.ChopstickAndroid
 
-// Off the main thread: loading reads ~930 MB and warms the three networks up.
+// Off the main thread: loading reads ~850 MB and warms the three networks up.
 val model = ChopstickAndroid.load(File(context.filesDir, "chopstick"))
 
 // One utterance in, one spoken reply out. pcm: mono floats in [-1, 1] at any rate.
@@ -169,8 +169,7 @@ Known differences:
 
 - **Chat template.** The prompt is formatted by llama.cpp's built-in
   `llama_chat_apply_template` with the template stored in the GGUF. llama-cpp-python runs the
-  template through Jinja, which for Llama 3.2 also writes "Cutting Knowledge Date / Today Date"
-  lines into the system message. Replies can differ slightly from the Python build's.
+  template through Jinja. For LFM2.5 both give the same ChatML layout.
 - **Sampling** uses llama-cpp-python's defaults around the configured values (top-k 40,
   min-p 0.05, repeat penalty over the last 64 tokens), with a random seed.
 - **Context overflow.** If the prompt no longer fits `n_ctx`, the oldest turn is dropped and the
@@ -257,7 +256,7 @@ cores): a short question is recognized in step with the speaker, but a 23-second
 (from `python -m moonshine_voice.download --language en --model-arch 4`) and set
 `"arch": "small-streaming"` in `config.json`.
 
-**First launch.** The app explains that the model (about 930 MB) has to be downloaded and
+**First launch.** The app explains that the model (about 850 MB) has to be downloaded and
 fetches `config.json`, `asr/`, `llm/` and `tts/` from the public Hugging Face repo
 [`giddynaya/Chopstick-v1`](https://huggingface.co/giddynaya/Chopstick-v1) into its private
 storage (`files/model`), with a progress bar (MB done / total, speed, current file). The file
@@ -335,12 +334,18 @@ Done on macOS arm64 (JBR 21, Gradle 8.13, AGP 8.13.0, Kotlin 2.2.20, NDK 29.0.14
 **Run on a phone** (realme C75, model RMX3941: MediaTek MT6769 with 2 + 6 cores, 8 GB of
 memory, Android 14; the demo app, with Moonshine Tiny unless noted):
 
-- Language model: about 6 tokens/s with 2, 4 or 6 threads (6.7 at best), so it is limited by
-  memory speed, not cores. The reply is therefore written on two threads, which leaves the voice
-  at 1.2–1.3x real time while the reply is being written (0.8x with four). Alone, the voice runs
-  at 2.0x real time.
-- First audio 2.0–2.7 s after a typed question. The app starts in about 18 s with the model
-  already downloaded.
+- Language model (LFM2.5 1.2B): about 7 tokens/s. A reply starts being written about 0.75 s
+  after the question, in a new conversation and after an interrupted reply as well: LFM2 cannot
+  drop the end of its cache, so the native layer keeps snapshots of it (after the system prompt
+  and before each of the last replies) and goes back to one instead of reading the prompt again,
+  which took 5.9 s without them. In a six-turn conversation with one interruption the waits were
+  0.74–1.42 s.
+- First audio 1.4–4.1 s after a typed question, by the length of the reply's first sentence.
+  The model loads in about 12 s (language model 9.8 s) with the files already downloaded.
+- With the earlier language model, Llama 3.2 1B: about 6 tokens/s with 2, 4 or 6 threads (6.7
+  at best), so it is limited by memory speed, not cores. The reply is therefore written on two
+  threads, which leaves the voice at 1.2–1.3x real time while the reply is being written (0.8x
+  with four). Alone, the voice runs at 2.0x real time.
 - Microphone: with nothing playing, a 21-second passage played at the phone was transcribed
   almost word for word. In voice-call mode the phone's echo canceller removed the reply from the
   microphone but also flattened anyone talking over it; with the reply played as media the echo

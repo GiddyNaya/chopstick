@@ -12,13 +12,13 @@ https://github.com/user-attachments/assets/544c48b4-0c17-49db-9002-a3dbcf57a60d
 
 **● BROWSER DEMO: In your browser, with nothing to install (experimental):**
 [huggingface.co/spaces/giddynaya/Chopstick-v1](https://huggingface.co/spaces/giddynaya/Chopstick-v1). The whole model runs in the browser tab
-on WebGPU; it downloads 850 MB the first time and sends nothing to a server. Use Chrome or Edge
+on WebGPU; it downloads 808 MB the first time and sends nothing to a server. Use Chrome or Edge
 on a computer. This web demo is experimental: it uses browser builds of the networks, so it
 behaves a little differently from the model below, and it has had less testing.
 
 **● MOBILE DEMO: On an Android phone:** install the demo app,
 [chopstick-v1-demo.apk](https://github.com/GiddyNaya/chopstick/releases/download/android-demo-1/chopstick-v1-demo.apk)
-(45 MB). It downloads the model (929 MB) on first launch and then works offline. It needs a
+(45 MB). It downloads the model (852 MB) on first launch and then works offline. It needs a
 64-bit ARM phone from roughly 2019 or later and Android 8 or newer, and is a debug-signed test
 build. Tested on one phone, a realme C75; see [`android/`](android/README.md).
 
@@ -35,7 +35,7 @@ chopstick-web
 Open http://127.0.0.1:8000 and press "Start call". It greets you, answers when you pause, and you
 can talk over it to interrupt; "End call" ends the conversation. The "Chat" button shows the
 written conversation and a text box. Everything runs on your own machine; the first start downloads the
-weights (929 MB) from
+weights (852 MB) from
 [huggingface.co/giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1), where you
 can also hear all 42 voices.
 
@@ -50,7 +50,7 @@ networks run as one streaming pipeline:
 |---|---|---|
 | Speech → text, voice activity | Moonshine Tiny (streaming), 8-bit | 45 MB |
 | Turn detection | adaptive, rule-based, on Moonshine's output | no weights |
-| Reasoning | Llama 3.2 1B Instruct, Q4_K_M | 808 MB |
+| Reasoning | Liquid AI LFM2.5 1.2B Instruct, Q4_K_M | 731 MB |
 | Text → speech | Gradium Phonon 31m, q8, with 42 English voices | 75 MB |
 
 ## Use from Python
@@ -124,22 +124,23 @@ user stops talking.
 
 | | LLM on GPU (Metal) | LLM on CPU, 4 threads |
 |---|---|---|
-| Live stream, after a question | 560–720 ms | 520–760 ms |
-| Live stream, after a statement | 740–1000 ms | 870–1250 ms |
-| LLM | ~165 tokens/s | ~70 tokens/s |
+| Live stream, after a question | 560–830 ms | 670–890 ms, one at 1.7 s |
+| Live stream, after a statement | 870–920 ms | 970–1390 ms |
+| LLM | ~110 tokens/s | ~70 tokens/s |
 
-Peak memory with everything loaded is about 1.3 GB.
+Peak memory with everything loaded is about 1.2 GB (1.9 GB with the language model on the CPU).
 
 On a phone it is slower. Measured with the Android demo app on a realme C75 (RMX3941: MediaTek
 MT6769, 2 + 6 cores, 8 GB of memory, Android 14):
 
 | | realme C75 |
 |---|---|
-| Language model | about 6 tokens/s, whatever the thread count |
+| Language model | about 7 tokens/s |
 | Voice | 2.0x real time alone, 1.2–1.3x while the reply is still being written |
-| First audio after a typed question | 2.0–2.7 s |
+| A reply starts being written | about 0.75 s after the question, also after an interruption |
+| First audio after a typed question | 1.4–4.1 s, by the length of the reply's first sentence |
 | A reply stops after you start talking over it | about 0.5 s |
-| App start with the model already downloaded | about 18 s |
+| Loading the model at app start, already downloaded | about 12 s |
 
 Speech is recognized in step with the speaker, including a 23-second passage. The larger
 Moonshine Small can be used instead (`"arch": "small-streaming"`); it is more accurate but on this
@@ -194,5 +195,6 @@ secret named `HF_TOKEN`.
 The code in this repository is under the [MIT License](LICENSE).
 
 The model weights are separate and each bundled network keeps its own license; see
-[NOTICE](NOTICE). Moonshine: MIT. Phonon 31m and its voices: Apache 2.0. Llama 3.2: Llama 3.2
-Community License and Acceptable Use Policy. Built with Llama.
+[NOTICE](NOTICE). Moonshine: MIT. Phonon 31m and its voices: Apache 2.0. LFM2.5: LFM Open
+License v1.0, which allows commercial use only to those with annual revenue under 10 million US
+dollars; above that a commercial license from Liquid AI is needed.

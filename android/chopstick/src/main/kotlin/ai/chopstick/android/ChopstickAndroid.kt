@@ -7,14 +7,14 @@ import java.io.File
 
 /**
  * Loads Chopstick v1 with the Android runtimes: Moonshine (speech to text + VAD), llama.cpp
- * (Llama 3.2 1B) and Phonon (text to speech).
+ * (LFM2.5 1.2B) and Phonon (text to speech).
  *
  *     val model = ChopstickAndroid.load(File(context.filesDir, "chopstick"))
  *     val out = model.generate(pcm, 16000)          // one utterance in, one reply out
  *     val stream = model.stream(onEvent = { ... })  // live, full duplex
  *
  * `modelDir` holds the repo's `config.json`, `asr/`, `llm/` and `tts/`. Loading reads about
- * 930 MB and takes seconds: call it off the main thread, once.
+ * 850 MB and takes seconds: call it off the main thread, once.
  */
 object ChopstickAndroid {
     /**

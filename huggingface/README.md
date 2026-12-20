@@ -11,10 +11,10 @@ tags:
   - streaming
   - quantized
   - moonshine
-  - llama
+  - lfm2
   - phonon
 base_model:
-  - meta-llama/Llama-3.2-1B-Instruct
+  - LiquidAI/LFM2.5-1.2B-Instruct
   - gradium/phonon-31m-en
 ---
 
@@ -31,10 +31,10 @@ pipeline behind one `from_pretrained` / `generate` / `stream` interface:
 |---|---|---|---|
 | Speech → text, voice activity | Moonshine Tiny (streaming) | 8-bit quantized `.ort` | 45 MB |
 | Turn detection | adaptive, rule-based, on Moonshine's output | no weights | 0 |
-| Reasoning | Llama 3.2 1B Instruct | `Q4_K_M` GGUF | 808 MB |
+| Reasoning | Liquid AI LFM2.5 1.2B Instruct | `Q4_K_M` GGUF | 731 MB |
 | Text → speech | Gradium Phonon 31m, with all 42 English voices | `q8` GGUF | 75 MB |
 
-Total 929 MB. Input: mono audio at any sample rate (16 kHz preferred). Output: mono 24 kHz.
+Total 852 MB. Input: mono audio at any sample rate (16 kHz preferred). Output: mono 24 kHz.
 
 **Try it in your browser (experimental):** the
 [Chopstick v1 Space](https://huggingface.co/spaces/giddynaya/Chopstick-v1) runs the whole pipeline in a browser tab on WebGPU, with nothing sent to
@@ -202,18 +202,19 @@ Apple M1 Max. "First audio" is measured from the moment the user stops talking.
 
 | | LLM on GPU (Metal) | LLM on CPU, 4 threads |
 |---|---|---|
-| Live stream, after a question | 560–720 ms | 520–760 ms |
-| Live stream, after a statement | 740–1000 ms | 870–1250 ms |
-| `generate()` on a recorded question, first audio | 150–180 ms | — |
-| LLM | ~165 tokens/s | ~70 tokens/s |
+| Live stream, after a question | 560–830 ms | 670–890 ms, one at 1.7 s |
+| Live stream, after a statement | 870–920 ms | 970–1390 ms |
+| `generate()` on a recorded question, first audio | 115–215 ms | — |
+| LLM | ~110 tokens/s | ~70 tokens/s |
 
 In a live stream, about 250–330 ms of the wait is the voice-activity detector making sure speech
-has stopped; the LLM's first token takes 60–120 ms and Phonon's first frame about 50 ms more.
+has stopped; the LLM's first token takes 90–200 ms and Phonon's first frame about 50 ms more.
 Phonon synthesizes ~40x faster than real time and Moonshine uses about 10% of one core while
-listening. Peak memory with everything loaded is about 1.3 GB.
+listening. Peak memory with everything loaded is about 1.2 GB (1.9 GB with the language model on the CPU).
 
 These are laptop measurements. On a mid-range Android phone (realme C75, MediaTek MT6769) the
-language model runs at about 6 tokens/s and the first audio comes 2.0–2.7 s after a typed question.
+language model runs at about 7 tokens/s, starts writing a reply about 0.75 s after the question,
+and the first audio comes 1.4–4.1 s after a typed question, by the length of the reply's first sentence.
 
 ## Turn detection
 
@@ -253,7 +254,7 @@ voice runs from Gradium's Core ML bundle of Phonon rather than the `tts/` folder
 ```
 config.json          pipeline and turn-detection settings
 asr/                 Moonshine Tiny streaming, 8-bit quantized
-llm/                 Llama 3.2 1B Instruct, Q4_K_M
+llm/                 LFM2.5 1.2B Instruct, Q4_K_M, and its license
 tts/                 Phonon 31m, q8, and the 42 voices in tts/voices/
 samples/             the demo conversation and one clip per voice
 ```
@@ -261,8 +262,9 @@ samples/             the demo conversation and one clip per voice
 ## Licenses
 
 Each bundled network keeps its own license; see `NOTICE`. Moonshine: MIT. Phonon 31m and its
-voices: Apache 2.0. Llama 3.2: Llama 3.2 Community License and Acceptable Use Policy. Built with
-Llama.
+voices: Apache 2.0. LFM2.5: LFM Open License v1.0 (`llm/LICENSE`), which allows commercial use only
+to those with annual revenue under 10 million US dollars; above that a commercial license from
+Liquid AI is needed.
 
 The code, in the [GitHub repository](https://github.com/GiddyNaya/chopstick), is under the MIT
 License.

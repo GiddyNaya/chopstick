@@ -4,7 +4,7 @@
 
     config.json                              pipeline + turn-detection settings
     asr/   Moonshine Tiny streaming, 8-bit .ort           45 MB
-    llm/   Llama-3.2-1B-Instruct-Q4_K_M.gguf             808 MB
+    llm/   LFM2.5-1.2B-Instruct-Q4_K_M.gguf              731 MB
     tts/   Phonon 31m, model.q8.gguf                      65 MB
     tts/voices/   all 42 English Phonon voices             11 MB
 
@@ -29,7 +29,7 @@ sys.path.insert(0, str(ROOT))
 
 from chopstick.config import CONFIG_NAME, Config  # noqa: E402
 
-LLM_REPO = "bartowski/Llama-3.2-1B-Instruct-GGUF"
+LLM_REPO = "LiquidAI/LFM2.5-1.2B-Instruct-GGUF"
 PHONON_REPO = "gradium/phonon-31m-en"
 PHONON_FILES = ("config.json", "tokenizer.json", "model.q8.gguf", "default-voice.safetensors")
 # Gradium's voice catalog, pinned. Each voice is a 256 KB speaker embedding.
@@ -79,8 +79,9 @@ def main() -> None:
     if not llm.exists():
         from huggingface_hub import hf_hub_download
 
-        print("Llama 3.2 1B Instruct Q4_K_M…")
+        print("LFM2.5 1.2B Instruct Q4_K_M…")
         hf_hub_download(LLM_REPO, llm.name, local_dir=llm.parent)
+        hf_hub_download(LLM_REPO, "LICENSE", local_dir=llm.parent)  # it travels with the weights
 
     tts = out / config.tts.path
     missing = [name for name in PHONON_FILES if not (tts / name).exists()]

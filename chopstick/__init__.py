@@ -1,4 +1,4 @@
-"""Chopstick v1, an English speech-to-speech model: Moonshine Tiny + Llama 3.2 1B + Phonon 31m."""
+"""Chopstick v1, an English speech-to-speech model: Moonshine Tiny + LFM2.5 1.2B + Phonon 31m."""
 
 from .config import Config
 from .model import Output, Chopstick

@@ -2,12 +2,27 @@ import ChopstickCore
 import Foundation
 import llama
 
-/// Reasoning with Llama 3.2 1B Instruct (Q4_K_M GGUF) on llama.cpp. A port of
+/// Reasoning with LFM2.5 1.2B Instruct (Q4_K_M GGUF) on llama.cpp. A port of
 /// `chopstick/llm.py`, written against the llama.cpp C API (build b13400).
 ///
 /// llama.cpp runs one generation at a time per context. Replies take a fraction
 /// of a second to write, so concurrent conversations queue here.
+///
+/// LFM2 and other hybrid models cannot drop the end of what is in their memory,
+/// only all of it. For a prompt that does not simply continue the last one (a new
+/// conversation, a reply that was cut short) the memory is put back from a
+/// snapshot instead of reading the prompt again from the top.
 public final class LlamaReasoner: Reasoner {
+    /// The memory as it was after `tokens`, to go back to later.
+    private struct Snapshot {
+        let tokens: [llama_token]
+        let state: [UInt8]
+    }
+
+    /// Snapshots kept: the first one (the prompt every conversation starts with)
+    /// and the latest few.
+    private static let maxSnapshots = 4
+
     private let config: ChopstickConfig.Llm
     private let model: OpaquePointer
     private let context: OpaquePointer
@@ -17,6 +32,11 @@ public final class LlamaReasoner: Reasoner {
     /// The tokens currently in the context's memory, so the next prompt only
     /// evaluates what differs.
     private var cached: [llama_token] = []
+    /// Whether the memory cannot drop the end of a sequence; found out with the
+    /// first prompt (`probed`).
+    private var noPartialRemoval = false
+    private var probed = false
+    private var snapshots: [Snapshot] = []  // shortest first
 
     public init(config: ChopstickConfig.Llm, modelDirectory: URL) throws {
         let path = modelDirectory.appendingPathComponent(config.path).path
@@ -52,17 +72,30 @@ public final class LlamaReasoner: Reasoner {
         llama_model_free(model)
     }
 
-    /// Evaluate the system prompt once so the first real turn reuses its memory.
+    /// Read the system prompt before the first turn. It is read on its own first,
+    /// with no reply asked for: every conversation starts with exactly that, so for
+    /// a model whose memory cannot be cut back the snapshot of it is where each new
+    /// conversation starts from. The one-token reply to "Hello" then only adds the
+    /// few tokens of the message.
     public func warmUp() throws {
+        let system = ChatMessage(role: "system", content: config.systemPrompt)
+        try write(after: try applyTemplate([system], addAssistant: false), limit: 0, cancel: nil, onToken: { _ in })
         try generate(
-            messages: [
-                ChatMessage(role: "system", content: config.systemPrompt),
-                ChatMessage(role: "user", content: "Hello"),
-            ], cancel: nil, maxTokens: 1, onToken: { _ in })
+            messages: [system, ChatMessage(role: "user", content: "Hello")],
+            cancel: nil, maxTokens: 1, onToken: { _ in })
     }
 
     public func generate(
         messages: [ChatMessage], cancel: CancelFlag?, maxTokens: Int?, onToken: (String) -> Void
+    ) throws {
+        try write(
+            after: try applyTemplate(messages, addAssistant: true), limit: maxTokens ?? config.maxTokens,
+            cancel: cancel, onToken: onToken)
+    }
+
+    /// Continue the templated prompt `text` by up to `limit` tokens.
+    private func write(
+        after text: String, limit: Int, cancel: CancelFlag?, onToken: (String) -> Void
     ) throws {
         while !busy.try() {
             if cancel?.isSet == true { return }  // gave up waiting for another conversation's reply
@@ -70,34 +103,63 @@ public final class LlamaReasoner: Reasoner {
         }
         defer { busy.unlock() }
 
-        let limit = maxTokens ?? config.maxTokens
-        let prompt = try tokenize(try applyTemplate(messages))
+        let prompt = try tokenize(text)
         let room = Int(llama_n_ctx(context)) - limit
         guard prompt.count < room else {
             throw ChopstickError("the conversation (\(prompt.count) tokens) no longer fits the context")
         }
-
-        // Keep what the memory already holds of this prompt, drop the rest.
-        var keep = 0
-        while keep < cached.count && keep < prompt.count && cached[keep] == prompt[keep] { keep += 1 }
-        if keep == prompt.count { keep -= 1 }  // at least one token must be evaluated
-        _ = llama_memory_seq_rm(llama_get_memory(context), 0, Int32(keep), -1)
-        cached.removeSubrange(keep...)
 
         guard let batch = llama_batch_ext_init(context) else {
             throw ChopstickError("llama.cpp could not allocate a batch")
         }
         defer { llama_batch_ext_free(batch) }
 
+        // Once, before anything is in the memory: find out with two tokens whether it
+        // can drop the end of a sequence, so that the first prompt already leaves
+        // snapshots where they are needed.
+        if !probed && cached.isEmpty && prompt.count > 2 {
+            probed = true
+            try process(batch, Array(prompt[0..<2]), at: 0, logitsOnLast: false)
+            if llama_memory_seq_rm(llama_get_memory(context), 0, 1, -1) {
+                cached = [prompt[0]]
+            } else {
+                noPartialRemoval = true
+                llama_memory_clear(llama_get_memory(context), true)
+            }
+        }
+
+        // Keep what the memory already holds of this prompt, drop the rest.
+        var keep = 0
+        while keep < cached.count && keep < prompt.count && cached[keep] == prompt[keep] { keep += 1 }
+        if keep == prompt.count { keep -= 1 }  // at least one token must be evaluated
+        // Where this prompt leaves the cached one: worth a snapshot when evaluation
+        // passes it, since a later prompt is likely to branch off there too.
+        var branch = 0
+        if keep < cached.count {
+            if !noPartialRemoval && llama_memory_seq_rm(llama_get_memory(context), 0, Int32(keep), -1) {
+                cached.removeSubrange(keep...)
+            } else {
+                noPartialRemoval = true
+                branch = keep
+                keep = restoreSnapshot(for: prompt)
+                if branch <= keep { branch = 0 }
+            }
+        }
+
         let batchSize = Int(llama_n_batch(context))
         var position = keep
         while position < prompt.count {
             if cancel?.isSet == true { return }
-            let end = min(position + batchSize, prompt.count)
+            if position == branch && branch > 0 { takeSnapshot() }
+            var end = min(position + batchSize, prompt.count)
+            if position < branch && branch < end { end = branch }
             try process(batch, Array(prompt[position..<end]), at: position, logitsOnLast: end == prompt.count)
             cached += prompt[position..<end]
             position = end
         }
+        // Before the reply is written: where the next prompt branches off if this
+        // reply is cut short, and where it continues from if it is not.
+        if noPartialRemoval { takeSnapshot() }
 
         let sampler = makeSampler()
         defer { llama_sampler_free(sampler) }
@@ -114,6 +176,41 @@ public final class LlamaReasoner: Reasoner {
             try process(batch, [token], at: cached.count, logitsOnLast: true)
             cached.append(token)
         }
+    }
+
+    // ------------------------------------------------------------- snapshots
+
+    /// Remember the memory as it is now, i.e. after `cached`.
+    private func takeSnapshot() {
+        guard !cached.isEmpty, !snapshots.contains(where: { $0.tokens == cached }) else { return }
+        var state = [UInt8](repeating: 0, count: llama_state_seq_get_size(context, 0))
+        let written = llama_state_seq_get_data(context, &state, state.count, 0)
+        guard written > 0 else { return }
+        state.removeSubrange(written...)
+        let at = snapshots.firstIndex { $0.tokens.count > cached.count } ?? snapshots.count
+        snapshots.insert(Snapshot(tokens: cached, state: state), at: at)
+        // When there are too many, the second shortest goes: the shortest is where
+        // every conversation starts, the longest ones belong to the current one.
+        if snapshots.count > Self.maxSnapshots { snapshots.remove(at: 1) }
+    }
+
+    /// Put the memory back to the longest snapshot `prompt` starts with, leaving at
+    /// least one token of the prompt to evaluate. Returns how many tokens are then
+    /// in the memory; 0 when none fits and the memory is empty.
+    private func restoreSnapshot(for prompt: [llama_token]) -> Int {
+        llama_memory_clear(llama_get_memory(context), true)
+        cached.removeAll()
+        for snapshot in snapshots.reversed() {
+            let count = snapshot.tokens.count
+            guard count < prompt.count, prompt.starts(with: snapshot.tokens) else { continue }
+            if llama_state_seq_set_data(context, snapshot.state, snapshot.state.count, 0) == 0 {
+                llama_memory_clear(llama_get_memory(context), true)
+                continue
+            }
+            cached = snapshot.tokens
+            return count
+        }
+        return 0
     }
 
     // ------------------------------------------------------------- llama.cpp
@@ -151,17 +248,17 @@ public final class LlamaReasoner: Reasoner {
     }
 
     /// Format the conversation with the model's own chat template.
-    private func applyTemplate(_ messages: [ChatMessage]) throws -> String {
+    private func applyTemplate(_ messages: [ChatMessage], addAssistant: Bool) throws -> String {
         let roles = messages.map { strdup($0.role) }
         let contents = messages.map { strdup($0.content) }
         defer { (roles + contents).forEach { free($0) } }
         let chat = zip(roles, contents).map { llama_chat_message(role: $0, content: $1) }
 
         var buffer = [CChar](repeating: 0, count: messages.reduce(1024) { $0 + 2 * $1.content.utf8.count })
-        var length = llama_chat_apply_template(template, chat, chat.count, true, &buffer, Int32(buffer.count))
+        var length = llama_chat_apply_template(template, chat, chat.count, addAssistant, &buffer, Int32(buffer.count))
         if length > Int32(buffer.count) {
             buffer = [CChar](repeating: 0, count: Int(length) + 1)
-            length = llama_chat_apply_template(template, chat, chat.count, true, &buffer, Int32(buffer.count))
+            length = llama_chat_apply_template(template, chat, chat.count, addAssistant, &buffer, Int32(buffer.count))
         }
         guard length >= 0 else { throw ChopstickError("llama.cpp does not know this model's chat template") }
         return String(decoding: buffer.prefix(Int(length)).map { UInt8(bitPattern: $0) }, as: UTF8.self)

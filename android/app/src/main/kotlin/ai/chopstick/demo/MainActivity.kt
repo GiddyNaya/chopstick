@@ -127,11 +127,14 @@ class MainActivity : Activity() {
             Bench.conversation(this, intent.getIntExtra("bench_llm", 0))
         } else if (debuggable && savedInstanceState == null && intent.hasExtra("bench_llm") && ModelDownloader.isReady(this)) {
             benchmarking = true
-            Bench.run(
+            if (intent.getBooleanExtra("bench_turns", false)) {
+                Bench.turns(this, intent.getIntExtra("bench_llm", 4), intent.getIntExtra("bench_batch", 4), intent.getStringExtra("bench_model"))
+            } else Bench.run(
                 this,
                 intent.getIntExtra("bench_llm", 4),
                 intent.getIntExtra("bench_batch", 4),
                 intent.getIntExtra("bench_tts", 4),
+                intent.getStringExtra("bench_model"),
             )
         }
     }
@@ -191,7 +194,7 @@ class MainActivity : Activity() {
             orb = null
             when (want) {
                 "download" -> buildDownload()
-                "loading" -> buildMessage("Loading the model…", "Three networks, about 930 MB. This takes a few seconds.", null) {}
+                "loading" -> buildMessage("Loading the model…", "Three networks, about 850 MB. This takes a few seconds.", null) {}
                 "failed" -> buildMessage(
                     "The model could not be loaded",
                     Conversation.error ?: "",
@@ -281,7 +284,7 @@ class MainActivity : Activity() {
             label(
                 "Before the first conversation the model has to be downloaded: three small networks " +
                     "(speech recognition, a 1B language model, speech synthesis with 42 voices), about " +
-                    "930 MB in total. It is stored in the app's private storage and nothing is sent " +
+                    "850 MB in total. It is stored in the app's private storage and nothing is sent " +
                     "anywhere afterwards: everything runs offline.",
                 15f,
             ).apply { setLineSpacing(0f, 1.25f) },
@@ -315,7 +318,7 @@ class MainActivity : Activity() {
             setTextColor(color(if (s.phase == ModelDownloader.Phase.FAILED) R.color.danger else R.color.accent))
             text = when {
                 s.phase == ModelDownloader.Phase.FAILED -> "The download stopped: ${s.error}\nWhat was downloaded is kept; Retry continues from there."
-                isMetered() -> "You are on a metered connection (mobile data). Wi-Fi is recommended for a 930 MB download."
+                isMetered() -> "You are on a metered connection (mobile data). Wi-Fi is recommended for an 850 MB download."
                 else -> "Wi-Fi recommended. You can leave the app while it downloads."
             }
         }
@@ -349,7 +352,7 @@ class MainActivity : Activity() {
         if (isMetered()) {
             AlertDialog.Builder(this)
                 .setTitle("Download on mobile data?")
-                .setMessage("The model is about 930 MB and this connection is metered.")
+                .setMessage("The model is about 850 MB and this connection is metered.")
                 .setPositiveButton("Download") { _, _ -> startDownload() }
                 .setNegativeButton("Not now", null)
                 .show()

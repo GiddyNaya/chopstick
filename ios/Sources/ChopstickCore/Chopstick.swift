@@ -13,7 +13,7 @@ import Foundation
 ///
 /// Inside, three quantized networks run as one streaming pipeline:
 /// Moonshine Tiny (speech to text, VAD) -> adaptive turn detection
-/// -> Llama 3.2 1B (reasoning) -> Phonon 31m (text to speech).
+/// -> LFM2.5 1.2B (reasoning) -> Phonon 31m (text to speech).
 public final class Chopstick: @unchecked Sendable {
     public let config: ChopstickConfig
     public let recognizer: Recognizer

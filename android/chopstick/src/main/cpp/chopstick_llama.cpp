@@ -43,6 +43,15 @@ constexpr int32_t PROMPT_SLICE = 64;
 constexpr int32_t TOP_K = 40;
 constexpr float MIN_P = 0.05f;
 constexpr int32_t PENALTY_LAST_N = 64;
+// Snapshots kept for a model whose memory cannot drop part of a sequence: the first one (the
+// prompt every conversation starts with) and the latest few.
+constexpr size_t MAX_SNAPSHOTS = 4;
+
+// The state of the context's memory after `tokens`, to go back to later.
+struct Snapshot {
+    std::vector<llama_token> tokens;
+    std::vector<uint8_t> state;
+};
 
 struct Engine {
     llama_model *model = nullptr;
@@ -51,6 +60,11 @@ struct Engine {
     llama_batch_ext *batch = nullptr;
     // The tokens in the context's memory (sequence 0), in order: what the next call can reuse.
     std::vector<llama_token> cached;
+    // Some models (LFM2 and other hybrid or recurrent ones) cannot drop the end of what is in
+    // the memory, only all of it. For those, the memory is put back from a snapshot instead.
+    bool no_partial_removal = false;
+    bool probed = false; // whether that has been found out
+    std::vector<Snapshot> snapshots; // shortest first
     std::atomic<bool> abort{false};
     int32_t n_ctx = 0;
     int32_t n_batch = 0;
@@ -132,6 +146,50 @@ std::string piece(const Engine *e, llama_token token) {
 void forget(Engine *e) {
     llama_memory_clear(llama_get_memory(e->ctx), true);
     e->cached.clear();
+}
+
+// Remember the memory as it is now, i.e. after e->cached.
+void take_snapshot(Engine *e) {
+    if (e->cached.empty()) return;
+    for (const Snapshot &s : e->snapshots) {
+        if (s.tokens == e->cached) return;
+    }
+    Snapshot snap;
+    snap.state.resize(llama_state_seq_get_size(e->ctx, 0));
+    const size_t written = llama_state_seq_get_data(e->ctx, snap.state.data(), snap.state.size(), 0);
+    if (written == 0) return;
+    snap.state.resize(written);
+    snap.tokens = e->cached;
+    // Shortest first. When there are too many, the second shortest that is not the newest goes:
+    // the shortest is where every conversation starts, the longest ones are the current one.
+    const auto at = std::find_if(e->snapshots.begin(), e->snapshots.end(), [&](const Snapshot &s) {
+        return s.tokens.size() > snap.tokens.size();
+    });
+    e->snapshots.insert(at, std::move(snap));
+    if (e->snapshots.size() > MAX_SNAPSHOTS) e->snapshots.erase(e->snapshots.begin() + 1);
+}
+
+// Put the memory back to the longest snapshot that `prompt` starts with, leaving at least one
+// token of the prompt to decode. Returns how many tokens are then in the memory (0 = none fit,
+// and the memory is empty).
+size_t restore_snapshot(Engine *e, const std::vector<llama_token> &prompt) {
+    forget(e);
+    // A snapshot that no longer matches a longer one of the same conversation is of no use
+    // again, but one of an earlier point always is; nothing is dropped here.
+    for (auto it = e->snapshots.rbegin(); it != e->snapshots.rend(); ++it) {
+        const size_t n = it->tokens.size();
+        if (n >= prompt.size() || !std::equal(it->tokens.begin(), it->tokens.end(), prompt.begin())) {
+            continue;
+        }
+        if (llama_state_seq_set_data(e->ctx, it->state.data(), it->state.size(), 0) == 0) {
+            LOGW("a snapshot of %zu tokens could not be restored", n);
+            forget(e);
+            continue;
+        }
+        e->cached = it->tokens;
+        return n;
+    }
+    return 0;
 }
 
 // Decode tokens[from, to) at positions from.., asking for logits after the last one when
@@ -321,24 +379,47 @@ Java_ai_chopstick_android_LlamaJni_nativeGenerate(JNIEnv *env, jclass, jlong han
     if (n_prompt >= e->n_ctx) return ERR_CONTEXT_FULL;
     max_tokens = std::min<jint>(max_tokens, e->n_ctx - n_prompt);
 
+    // Once, before anything is in the memory: find out with two tokens whether it can drop the
+    // end of a sequence, so that the first prompt already leaves snapshots where they are needed.
+    if (!e->probed && e->cached.empty() && prompt.size() > 2) {
+        e->probed = true;
+        if (decode(e, prompt, 0, 2, false) != 0) {
+            forget(e);
+        } else if (llama_memory_seq_rm(llama_get_memory(e->ctx), 0, 1, -1)) {
+            e->cached.resize(1);
+        } else {
+            e->no_partial_removal = true;
+            forget(e);
+        }
+    }
+
     // The common prefix of what is cached and what is asked for. At least one token is decoded
     // again, so that there are logits to sample from.
     size_t keep = 0;
     const size_t limit = std::min(e->cached.size(), prompt.size() - 1);
     while (keep < limit && e->cached[keep] == prompt[keep]) keep++;
+    // Where this prompt leaves the cached one: worth a snapshot when decoding passes it, since a
+    // later prompt is likely to branch off there too (the start of every conversation).
+    size_t branch = 0;
     if (keep < e->cached.size()) {
-        if (llama_memory_seq_rm(llama_get_memory(e->ctx), 0, static_cast<llama_pos>(keep), -1)) {
+        if (!e->no_partial_removal &&
+            llama_memory_seq_rm(llama_get_memory(e->ctx), 0, static_cast<llama_pos>(keep), -1)) {
             e->cached.resize(keep);
         } else {
-            forget(e); // this memory cannot drop a partial sequence
-            keep = 0;
+            // This memory cannot drop the end of a sequence: go back to a snapshot instead.
+            e->no_partial_removal = true;
+            branch = keep;
+            keep = restore_snapshot(e, prompt);
+            if (branch <= keep) branch = 0;
         }
     }
 
     // The new part of the prompt, in slices so that a cancel is noticed.
     for (size_t at = keep; at < prompt.size();) {
         if (cancelled()) return CANCELLED;
-        const size_t end = std::min(prompt.size(), at + static_cast<size_t>(PROMPT_SLICE));
+        size_t end = std::min(prompt.size(), at + static_cast<size_t>(PROMPT_SLICE));
+        if (at < branch && branch < end) end = branch;
+        if (at == branch && branch > 0) take_snapshot(e);
         const int32_t rc = decode(e, prompt, at, end, end == prompt.size());
         if (rc != 0) {
             forget(e);
@@ -348,6 +429,10 @@ Java_ai_chopstick_android_LlamaJni_nativeGenerate(JNIEnv *env, jclass, jlong han
         }
         at = end;
     }
+
+    // Before the reply is written: where the next prompt branches off if this reply is cut
+    // short, and where it continues from if it is not.
+    if (e->no_partial_removal) take_snapshot(e);
 
     llama_sampler *sampler = make_sampler(e, temperature, top_p, repeat_penalty);
     // The repeat penalty looks at the last tokens of the prompt too, as llama-cpp-python's does.

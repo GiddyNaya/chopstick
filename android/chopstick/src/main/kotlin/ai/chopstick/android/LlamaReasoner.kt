@@ -8,18 +8,19 @@ import java.io.FileNotFoundException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Reasoning with Llama 3.2 1B Instruct (Q4_K_M GGUF) on llama.cpp, through the JNI layer in
+ * Reasoning with LFM2.5 1.2B Instruct (Q4_K_M GGUF) on llama.cpp, through the JNI layer in
  * `chopstick_llama.cpp`.
  *
  * llama.cpp runs one generation at a time per context; [SerializedReasoner] makes concurrent
  * conversations queue. The KV cache is reused for the prefix a prompt shares with the previous
- * one, so in a single conversation each turn only evaluates the new message.
+ * one, so in a single conversation each turn only evaluates the new message. LFM2 cannot drop
+ * the end of what is in its cache, so for a prompt that does not simply continue the last one
+ * (a new conversation, a reply that was cut short) the native layer goes back to a snapshot of
+ * the cache instead of reading the prompt again from the top.
  *
  * Differences from the Python reference (llama-cpp-python):
  *  - The chat template is applied by llama.cpp's built-in `llama_chat_apply_template`, not by a
- *    Jinja interpreter. For Llama 3.2 that gives the plain header/eot layout, without the
- *    "Cutting Knowledge Date / Today Date" lines the GGUF's Jinja template adds to the system
- *    message.
+ *    Jinja interpreter. For LFM2.5 that gives the same ChatML layout as its Jinja template.
  *  - Only the CPU backend is compiled in, so `n_gpu_layers` has no effect.
  */
 class LlamaReasoner(cfg: LlmConfig, modelDir: File) : SerializedReasoner(cfg) {
@@ -48,11 +49,34 @@ class LlamaReasoner(cfg: LlmConfig, modelDir: File) : SerializedReasoner(cfg) {
     override val contextTokens: Int get() = if (handle == 0L) 0 else cachedTokens
 
     /** The prompt llama.cpp is given for [messages], ending at the start of the reply. */
-    fun prompt(messages: List<ChatMessage>): String {
+    fun prompt(messages: List<ChatMessage>): String = template(messages, true) ?: chatMlPrompt(messages)
+
+    private fun template(messages: List<ChatMessage>, addAssistant: Boolean): String? {
         val roles = Array(messages.size) { messages[it].role.toByteArray(Charsets.UTF_8) }
         val contents = Array(messages.size) { messages[it].content.toByteArray(Charsets.UTF_8) }
-        val bytes = LlamaJni.nativeApplyTemplate(open(), roles, contents, true)
-        return if (bytes != null) String(bytes, Charsets.UTF_8) else llama3Prompt(messages)
+        return LlamaJni.nativeApplyTemplate(open(), roles, contents, addAssistant)?.let { String(it, Charsets.UTF_8) }
+    }
+
+    /**
+     * Read the system prompt before the first turn. It is read on its own first, with no reply
+     * asked for: every conversation starts with exactly that, so for a model whose cache cannot
+     * be cut back the native layer's snapshot of it is where each new conversation starts from.
+     * The usual one-token reply to "Hello" then only adds the few tokens of the message.
+     */
+    override fun warmUp() {
+        val system = template(messages(emptyList(), "Hello").take(1), false)
+        if (system != null) {
+            val nothing = object : LlamaJni.Callback {
+                override fun onToken(utf8: ByteArray): Boolean = false
+
+                override fun isCancelled(): Boolean = false
+            }
+            LlamaJni.nativeGenerate(
+                open(), system.toByteArray(Charsets.UTF_8), 0,
+                cfg.temperature.toFloat(), cfg.topP.toFloat(), cfg.repeatPenalty.toFloat(), nothing,
+            )
+        }
+        stream(messages(emptyList(), "Hello"), null, 1) {}
     }
 
     override fun generate(
@@ -110,13 +134,13 @@ class LlamaReasoner(cfg: LlmConfig, modelDir: File) : SerializedReasoner(cfg) {
     private fun open(): Long = handle.also { check(it != 0L) { "LlamaReasoner is closed" } }
 
     private companion object {
-        /** Llama 3's layout, for a GGUF without a template llama.cpp recognises. */
-        fun llama3Prompt(messages: List<ChatMessage>): String = buildString {
+        /** ChatML, the layout of LFM2, for a GGUF without a template llama.cpp recognises. */
+        fun chatMlPrompt(messages: List<ChatMessage>): String = buildString {
             for (m in messages) {
-                append("<|start_header_id|>").append(m.role).append("<|end_header_id|>\n\n")
-                append(m.content.trim()).append("<|eot_id|>")
+                append("<|im_start|>").append(m.role).append('\n')
+                append(m.content.trim()).append("<|im_end|>\n")
             }
-            append("<|start_header_id|>assistant<|end_header_id|>\n\n")
+            append("<|im_start|>assistant\n")
         }
     }
 }

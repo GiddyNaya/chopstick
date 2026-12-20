@@ -1,18 +1,18 @@
 // Chopstick v1, entirely in the browser.
 //
 //   microphone -> Moonshine Tiny (Transformers.js, on the processor) -> turn detection
-//              -> Llama 3.2 1B (WebLLM, WebGPU) -> Phonon 31m (phonon-tts) -> speakers
+//              -> LFM2.5 1.2B (WebLLM, WebGPU) -> Phonon 31m (phonon-tts) -> speakers
 //
 // Nothing is sent to a server: the three networks are downloaded once, cached by the browser,
 // and run on this device. The turn detection, speech chunking and prompts are ports of
 // chopstick/turn.py, chopstick/tts.py and chopstick/config.py.
 
 const REPO = "https://huggingface.co/giddynaya/Chopstick-v1/resolve/main/";
-const LLM_MODEL = "Llama-3.2-1B-Instruct-q4f16_1-MLC";
-const LLM_MODEL_F32 = "Llama-3.2-1B-Instruct-q4f32_1-MLC";
+const LLM_MODEL = "LFM2.5-1.2B-Instruct-q4f16_1-MLC";
+const LLM_MODEL_F32 = "LFM2.5-1.2B-Instruct-q4f32_1-MLC";
 const ASR_MODEL = "onnx-community/moonshine-tiny-ONNX";
 // Where WebGPU cannot run the language model, the published file itself runs on the processor.
-const LLM_GGUF = REPO + "llm/Llama-3.2-1B-Instruct-Q4_K_M.gguf";
+const LLM_GGUF = REPO + "llm/LFM2.5-1.2B-Instruct-Q4_K_M.gguf";
 const LIBS = {
   webllm: "https://esm.run/@mlc-ai/web-llm@0.2.89",
   wllama: "https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/",
@@ -319,7 +319,7 @@ async function loadReasoner() {
   }
   if (!llm) await loadReasonerProcessor();
   overall("llm", SIZE.llm);
-  progress("llm", `Language model: ready (Llama 3.2 1B, ${where.llm})`);
+  progress("llm", `Language model: ready (LFM2.5 1.2B, ${where.llm})`);
 }
 
 async function loadSpeaker(voices) {
@@ -354,13 +354,14 @@ async function loadSpeaker(voices) {
 }
 
 // Megabytes downloaded on a first visit, from the sizes of the files each library fetches:
-// the language model's 29 files, the voice's weights with one voice, the recognizer's encoder
+// the language model's 35 files, the voice's weights with one voice, the recognizer's encoder
 // and 8-bit decoder, and the three libraries' own code.
-const SIZE = { llm: 705, llmProcessor: 808, tts: 65, asr: 55, runtime: 25 };
+const SIZE = { llm: 663, llmProcessor: 731, tts: 65, asr: 55, runtime: 25 };
 Object.defineProperty(SIZE, "total", { get: () => SIZE.llm + SIZE.tts + SIZE.asr + SIZE.runtime });
 
-// Nothing is downloaded until the person asks for it, and they can stop it part-way.
-const DOWNLOADED = "chopstick-webgpu-downloaded";
+// Nothing is downloaded until the person asks for it, and they can stop it part-way. The name
+// carries the language model, so a browser that holds an earlier one is asked again.
+const DOWNLOADED = "chopstick-webgpu-downloaded-lfm2.5";
 let loading = false;
 const has = (key) => {
   try {

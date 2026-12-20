@@ -28,7 +28,7 @@ public struct ChopstickConfig: Sendable {
         + "Alexa. You run entirely on the person's own device, with no internet and "
         + "no cloud. Inside you, three small models work in a row: a speech "
         + "recognizer called Moonshine Tiny turns the person's speech into text, a "
-        + "language model called Llama 3.2 1B from Meta writes the reply, and a "
+        + "language model called LFM2.5 1.2B from Liquid AI writes the reply, and a "
         + "voice called Phonon 31m from Gradium says it out loud. You speak English "
         + "only and have 42 English voices; in a call your name is the name of the "
         + "voice in use. You are just under one gigabyte in size. You are a small model, "
@@ -68,7 +68,7 @@ public struct ChopstickConfig: Sendable {
     }
 
     public struct Llm: Sendable {
-        public var path = "llm/Llama-3.2-1B-Instruct-Q4_K_M.gguf"
+        public var path = "llm/LFM2.5-1.2B-Instruct-Q4_K_M.gguf"
         public var nCtx = 2048
         public var nThreads = 4
         public var nGpuLayers = -1

@@ -136,9 +136,9 @@ Not verified:
   0.3–0.8 s here. A conversation that keeps one voice never pays it.
 - **One utterance at a time.** A Phonon instance speaks one utterance at a time and llama.cpp
   writes one reply at a time, so replies from several simultaneous streams queue.
-- **Prompt format.** The chat prompt is built with llama.cpp's built-in Llama 3 template rather
-  than the template stored in the GGUF, which adds date lines to the system message. Replies can
-  differ slightly in wording from the Python build.
+- **Prompt format.** The chat prompt is built by llama.cpp's built-in template code from the
+  template stored in the GGUF, where the Python build runs that template through Jinja. For
+  LFM2.5 both give the same ChatML layout.
 - **`tts.speed`, `tts.quant` and `tts.device`** in `config.json` have no effect: the Core ML bundle
   fixes them at export time.
 - There is no Hugging Face download helper; the app supplies the folders.

@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // The demo app. The APK holds the code and the three native runtimes, not the weights: those
-// (about 930 MB) are downloaded from Hugging Face on first launch.
+// (about 850 MB) are downloaded from Hugging Face on first launch.
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")

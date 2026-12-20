@@ -5,7 +5,7 @@
 
 The whole pipeline running in a browser tab: the language model and the voice on WebGPU, speech
 recognition on the processor (it is small enough to be faster there). Nothing is sent to a server: the three
-networks are downloaded once (850 MB: the language model 705, the voice 65, speech recognition 55, and about
+networks are downloaded once (808 MB: the language model 663, the voice 65, speech recognition 55, and about
 25 of code to run them), kept in the browser's cache, and run on the device.
 
 ```bash
@@ -18,13 +18,13 @@ downloaded before that, and it can be cancelled), then "Start call".
 | Part | Library | Weights |
 |---|---|---|
 | Speech recognition | [Transformers.js](https://github.com/huggingface/transformers.js) | `onnx-community/moonshine-tiny-ONNX` |
-| Language model | [WebLLM](https://github.com/mlc-ai/web-llm) | `Llama-3.2-1B-Instruct-q4f16_1-MLC` |
+| Language model | [WebLLM](https://github.com/mlc-ai/web-llm) | `LFM2.5-1.2B-Instruct-q4f16_1-MLC` |
 | Voice | [phonon-tts](https://www.npmjs.com/package/phonon-tts) | `tts/` of `giddynaya/Chopstick-v1`, with its 42 voices |
 
 **Browsers whose WebGPU cannot run the language model** (it needs ten storage buffers in a
-shader, which some do not allow) run the published file itself, `llm/Llama-3.2-1B-Instruct-Q4_K_M.gguf`,
+shader, which some do not allow) run the published file itself, `llm/LFM2.5-1.2B-Instruct-Q4_K_M.gguf`,
 on the processor with [wllama](https://github.com/ngxson/wllama). The page checks this before
-anything is downloaded and says so; the download is then 953 MB instead of 850. On an M1 Max the
+anything is downloaded and says so; the download is then 876 MB instead of 808. On an M1 Max the
 first audio of a typed question's reply still came in 0.3 to 0.6 s. `?llm=processor` in the
 address forces this path.
 

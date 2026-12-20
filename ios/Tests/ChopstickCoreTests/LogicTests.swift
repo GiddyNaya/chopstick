@@ -86,7 +86,7 @@ final class LogicTests: XCTestCase {
         XCTAssertEqual(config.asr.vadWindow, 0.5)
         XCTAssertEqual(config.turn.holdComplete, 0.6)
         XCTAssertEqual(config.turn.bargeInMinChars, 4)
-        XCTAssertEqual(config.llm.path, "llm/Llama-3.2-1B-Instruct-Q4_K_M.gguf")
+        XCTAssertEqual(config.llm.path, "llm/LFM2.5-1.2B-Instruct-Q4_K_M.gguf")
         XCTAssertEqual(config.llm.maxTokens, 120)
         XCTAssertEqual(config.llm.systemPrompt, ChopstickConfig.defaultSystemPrompt)
         XCTAssertNil(config.tts.voice)
