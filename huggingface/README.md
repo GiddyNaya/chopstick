@@ -24,6 +24,21 @@ Chopstick v1 is an ultrafast, real-time speech-to-speech model: spoken English i
 step in between. It is built to run on-device on consumer hardware such as mobile phones, so every
 part is quantized and streams.
 
+## The Chopstick models
+
+| | Chopstick v1 | Chopstick v1 Large |
+|---|---|---|
+| How it listens | Moonshine Tiny turns speech into text | LFM3-Audio 2B hears the speech directly |
+| What writes the reply | LFM2.5 1.2B | LFM3-Audio 2B |
+| What speaks it | Phonon 31m, 42 English voices | Phonon 31m, 42 English voices |
+| Size | 852 MB | 1.4 GB |
+| Runs on | Python, iOS, Android, and in the browser | Python on a computer |
+| Languages | English | English conversation; recognition, translation and its own voice in 19 languages |
+| Also does | | Tool calling, questions about a recording, reasoning before an answer |
+| First audio after a question, Apple M1 Max | 560–830 ms | about 840 ms |
+| Code | [GiddyNaya/chopstick](https://github.com/GiddyNaya/chopstick) | [GiddyNaya/chopstick-large](https://github.com/GiddyNaya/chopstick-large) |
+| Weights | [giddynaya/Chopstick-v1](https://huggingface.co/giddynaya/Chopstick-v1) | [giddynaya/Chopstick-v1-Large](https://huggingface.co/giddynaya/Chopstick-v1-Large) |
+
 It is a **cascade packaged as one model**, not a single neural network. Three networks run as one
 pipeline behind one `from_pretrained` / `generate` / `stream` interface:
 
